@@ -30,6 +30,7 @@ _db_lock = threading.Lock()
 _login_attempts = {}
 _order_attempts = {}
 _promo_attempts = {}
+_review_attempts = {}
 UNPAID_TTL = 60 * 60 * 24
 
 DEFAULT_PRODUCTS = [
@@ -112,7 +113,13 @@ def init_db():
             value INTEGER NOT NULL, min_total INTEGER NOT NULL DEFAULT 0, max_discount INTEGER NOT NULL DEFAULT 0,
             quota INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, expires TEXT NOT NULL DEFAULT '',
             active INTEGER NOT NULL DEFAULT 1, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS reviews(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER UNIQUE, order_code TEXT, name TEXT, product_name TEXT,
+            rating INTEGER, text TEXT, image TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT);
         """)
+        pcols = {r["name"] for r in c.execute("PRAGMA table_info(promos)")}
+        if "public" not in pcols:
+            c.execute("ALTER TABLE promos ADD COLUMN public INTEGER NOT NULL DEFAULT 1")
         cols = {r["name"] for r in c.execute("PRAGMA table_info(orders)")}
         for col, ddl in (("subtotal", "INTEGER"), ("discount", "INTEGER NOT NULL DEFAULT 0"), ("promo_code", "TEXT NOT NULL DEFAULT ''")):
             if col not in cols:
@@ -140,8 +147,9 @@ def get_settings(c):
 
 
 def get_content(c):
-    s = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('testimonials','faqs')")}
-    return {"testimonials": json.loads(s.get("testimonials", "[]")), "faqs": json.loads(s.get("faqs", "[]"))}
+    s = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('testimonials','faqs','gallery')")}
+    return {"testimonials": json.loads(s.get("testimonials", "[]")), "faqs": json.loads(s.get("faqs", "[]")),
+            "gallery": json.loads(s.get("gallery", "[]"))}
 
 
 def set_setting(c, key, value):
@@ -378,7 +386,7 @@ def h_admin_promo_save(c, req):
               "min_total": require_int(b, "min_total", 0, 10**10, "Minimal belanja"),
               "max_discount": require_int(b, "max_discount", 0, 10**10, "Maksimal potongan"),
               "quota": require_int(b, "quota", 0, 10**7, "Kuota"), "expires": expires,
-              "active": 0 if b.get("active") is False else 1}
+              "active": 0 if b.get("active") is False else 1, "public": 0 if b.get("public") is False else 1}
     dup = c.execute("SELECT id FROM promos WHERE code=?", (code,)).fetchone()
     pid = b.get("id")
     if pid:
@@ -611,12 +619,111 @@ def h_admin_content_save(c, req):
         clean_f.append({"q": require_str(f, "q", 5, 150, "Pertanyaan FAQ"), "a": require_str(f, "a", 5, 600, "Jawaban FAQ")})
     set_setting(c, "testimonials", json.dumps(clean_t))
     set_setting(c, "faqs", json.dumps(clean_f))
-    keep = {t["image"].rsplit("/", 1)[1] for t in clean_t if t["image"]}
+    cleanup_images(c)
+    return get_content(c)
+
+
+def cleanup_images(c):
+    content = get_content(c)
+    urls = [t.get("image") for t in content["testimonials"]] + [g["image"] for g in content["gallery"]]
+    urls += [r["image"] for r in c.execute("SELECT image FROM reviews WHERE status<>'rejected'")]
+    keep = {u.rsplit("/", 1)[1] for u in urls if u}
     if TESTI_DIR.exists():
         for f in TESTI_DIR.iterdir():
             if f.is_file() and f.name not in keep and time.time() - f.stat().st_mtime > 3600:
                 f.unlink()
+
+
+def save_image(raw):
+    data, kind = decode_image(raw)
+    TESTI_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{secrets.token_hex(8)}.{kind[0]}"
+    (TESTI_DIR / name).write_bytes(data)
+    return f"/api/testi-image/{name}"
+
+
+def h_admin_gallery_save(c, req):
+    items = req["json"].get("items")
+    if not isinstance(items, list) or len(items) > 30:
+        raise ApiError(400, "Maksimal 30 gambar galeri")
+    clean = []
+    for it in items:
+        if not isinstance(it, dict):
+            raise ApiError(400, "Item galeri tidak valid")
+        img = testi_image_url(it.get("image"))
+        if not img:
+            raise ApiError(400, "Setiap item galeri wajib punya gambar")
+        clean.append({"image": img, "caption": require_str(it, "caption", 0, 80, "Keterangan galeri")})
+    set_setting(c, "gallery", json.dumps(clean))
+    cleanup_images(c)
     return get_content(c)
+
+
+def h_public_content(c, req):
+    d = get_content(c)
+    d["reviews"] = [{"name": r["name"], "role": r["product_name"], "rating": r["rating"], "text": r["text"],
+                     "image": r["image"], "verified": True}
+                    for r in c.execute("SELECT * FROM reviews WHERE status='approved' ORDER BY id DESC LIMIT 12")]
+    return d
+
+
+def h_review_submit(c, req):
+    ip = req["ip"]
+    recent = [t for t in _review_attempts.get(ip, []) if time.time() - t < 600]
+    if len(recent) >= 6:
+        raise ApiError(429, "Terlalu banyak percobaan, coba lagi nanti")
+    _review_attempts[ip] = recent + [time.time()]
+    b = req["json"]
+    code = str(b.get("code", "")).strip().upper()
+    wa = normalize_wa(str(b.get("whatsapp", "")))
+    o = c.execute("SELECT * FROM orders WHERE code=? AND whatsapp=?", (code, wa)).fetchone()
+    if not o:
+        raise ApiError(400, "Nomor transaksi dan WhatsApp tidak cocok dengan pesanan mana pun")
+    if o["status"] != "selesai":
+        raise ApiError(400, "Ulasan bisa dikirim setelah pesanan berstatus selesai")
+    if c.execute("SELECT 1 FROM reviews WHERE order_id=?", (o["id"],)).fetchone():
+        raise ApiError(400, "Pesanan ini sudah pernah diulas, terima kasih!")
+    name = require_str(b, "name", 2, 40, "Nama")
+    rating = require_int(b, "rating", 1, 5, "Rating")
+    text = require_str(b, "text", 10, 300, "Ulasan")
+    image = save_image(b["image"]) if b.get("image") else ""
+    c.execute("INSERT INTO reviews(order_id,order_code,name,product_name,rating,text,image,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+              (o["id"], o["code"], name, o["product_name"], rating, text, image, "pending", now_iso()))
+    return {"ok": True, "status": "pending"}
+
+
+def h_admin_reviews(c, req):
+    return [{k: r[k] for k in r.keys()} for r in c.execute(
+        "SELECT * FROM reviews ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, id DESC LIMIT 300")]
+
+
+def h_admin_review_status(c, req):
+    b = req["json"]
+    rid = require_int(b, "id", 1, 10**9, "ID ulasan")
+    if b.get("status") not in ("approved", "rejected", "pending"):
+        raise ApiError(400, "Status ulasan tidak valid")
+    if not c.execute("UPDATE reviews SET status=? WHERE id=?", (b["status"], rid)).rowcount:
+        raise ApiError(404, "Ulasan tidak ditemukan")
+    return {"ok": True, "id": rid, "status": b["status"]}
+
+
+def h_admin_review_delete(c, req):
+    rid = require_int(req["json"], "id", 1, 10**9, "ID ulasan")
+    if not c.execute("DELETE FROM reviews WHERE id=?", (rid,)).rowcount:
+        raise ApiError(404, "Ulasan tidak ditemukan")
+    cleanup_images(c)
+    return {"ok": True, "id": rid}
+
+
+def h_public_promos(c, req):
+    today = datetime.now(WIB).strftime("%Y-%m-%d")
+    out = []
+    for p in c.execute("SELECT * FROM promos WHERE active=1 AND public=1 AND (expires='' OR expires>=?)"
+                       " AND (quota=0 OR used<quota) ORDER BY id DESC LIMIT 5", (today,)):
+        label = f"Diskon {p['value']}%" if p["type"] == "percent" else f"Potongan Rp{p['value']:,}".replace(",", ".")
+        out.append({"code": p["code"], "label": label, "description": p["description"], "min_total": p["min_total"],
+                    "max_discount": p["max_discount"], "expires": p["expires"]})
+    return out
 
 
 def testi_image_url(v):
@@ -629,11 +736,7 @@ def testi_image_url(v):
 
 
 def h_admin_testi_upload(c, req):
-    data, kind = decode_image(req["json"].get("image"))
-    TESTI_DIR.mkdir(parents=True, exist_ok=True)
-    name = f"{secrets.token_hex(8)}.{kind[0]}"
-    (TESTI_DIR / name).write_bytes(data)
-    return {"url": f"/api/testi-image/{name}"}
+    return {"url": save_image(req["json"].get("image"))}
 
 
 def h_testi_image(name):
@@ -777,7 +880,14 @@ ROUTES = {
     ("POST", "/api/admin/settings"): (h_admin_settings_save, True),
     ("POST", "/api/admin/password"): (h_admin_password, True),
     ("GET", "/api/admin/export"): (h_admin_export, True),
-    ("GET", "/api/content"): (h_content, False),
+    ("GET", "/api/content"): (h_public_content, False),
+    ("GET", "/api/admin/content"): (h_content, True),
+    ("POST", "/api/admin/gallery"): (h_admin_gallery_save, True),
+    ("POST", "/api/review"): (h_review_submit, False),
+    ("GET", "/api/admin/reviews"): (h_admin_reviews, True),
+    ("POST", "/api/admin/reviews/status"): (h_admin_review_status, True),
+    ("POST", "/api/admin/reviews/delete"): (h_admin_review_delete, True),
+    ("GET", "/api/promos/active"): (h_public_promos, False),
     ("GET", "/api/qris-image"): (h_qris_image, False),
     ("POST", "/api/admin/content"): (h_admin_content_save, True),
     ("POST", "/api/admin/qris"): (h_admin_qris_upload, True),
@@ -818,7 +928,7 @@ def handle(method, path, headers, body, ip="?"):
     if not route and not (m and method == "POST"):
         return json_response(404, {"error": "Endpoint tidak ditemukan"})
     if method == "POST":
-        if len(body) > (MAX_BODY if path in ("/api/admin/qris", "/api/admin/testi-image") else MAX_JSON_BODY):
+        if len(body) > (MAX_BODY if path in ("/api/admin/qris", "/api/admin/testi-image", "/api/review") else MAX_JSON_BODY):
             return json_response(413, {"error": "Body terlalu besar"})
         try:
             data = json.loads(body.decode("utf-8") or "{}")

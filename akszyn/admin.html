@@ -200,6 +200,25 @@ input[type=month].inp{color-scheme:dark}
 tr.fresh{animation:fresh 2.4s ease}
 @keyframes fresh{0%,40%{background:rgba(52,211,153,.14)}}
 .disc{color:var(--green);font-size:11.5px;display:block}
+.tab-cnt{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--pink);color:#0b0d1a;font-size:11px;font-weight:800;display:inline-grid;place-items:center}
+.tab-cnt:empty{display:none}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:12px}
+.gal-item{position:relative;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.03);border:1px solid var(--line);animation:up .35s var(--ease)}
+.gal-item img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
+.gal-item .inp{border-radius:0;border:0;border-top:1px solid var(--line)}
+.gal-acts{position:absolute;top:8px;right:8px;display:flex;gap:4px}
+.gal-acts .icon-btn{width:30px;height:30px;background:rgba(14,17,32,.75);color:#fff}
+.gal-acts .js-gmv svg{transform:rotate(-90deg)}
+.gal-acts .icon-btn.rm{color:var(--pink)}
+.rev-list{display:grid;gap:12px}
+.rev{display:flex;gap:14px;padding:14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);animation:up .35s var(--ease)}
+.rev-img{flex:none;width:96px;height:96px;border-radius:12px;overflow:hidden}
+.rev-img img{width:100%;height:100%;object-fit:cover}
+.rev-body{min-width:0;flex:1}
+.rev-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.stars-txt{color:var(--amber);letter-spacing:2px}
+.rev-text{margin:6px 0;color:#dfe3f7;font-size:14px}
+@media (max-width:480px){.rev{flex-direction:column}.rev-img{width:100%;height:180px}}
 .code-chip{font-family:var(--head);font-weight:700;letter-spacing:.06em;padding:4px 10px;border-radius:8px;background:rgba(124,92,252,.16);border:1px dashed rgba(124,92,252,.5);display:inline-block}
 .promos{min-width:900px}
 @media (max-width:1023px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.dash{grid-template-columns:1fr}}
@@ -239,6 +258,7 @@ tr.fresh{animation:fresh 2.4s ease}
   <symbol id="i-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
   <symbol id="i-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></g></symbol>
   <symbol id="i-fire" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5.5.9 1.2 1.5 2 2.5 2.5C11.5 7.5 12 5 12 3z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></g></symbol>
 </svg>
 
@@ -318,6 +338,7 @@ tr.fresh{animation:fresh 2.4s ease}
     <nav class="tabs" role="tablist">
       <button class="tab on" data-tab="orders" data-testid="tab-orders"><svg class="ico"><use href="#i-list"/></svg>Pesanan</button>
       <button class="tab" data-tab="products" data-testid="tab-products"><svg class="ico"><use href="#i-box"/></svg>Produk</button>
+      <button class="tab" data-tab="reviews" data-testid="tab-reviews"><svg class="ico"><use href="#i-star"/></svg>Ulasan Pembeli<span class="tab-cnt" id="revCnt" data-testid="reviews-pending-count"></span></button>
       <button class="tab" data-tab="content" data-testid="tab-content"><svg class="ico"><use href="#i-chat"/></svg>Testimoni & FAQ</button>
       <button class="tab" data-tab="promos" data-testid="tab-promos"><svg class="ico"><use href="#i-tag"/></svg>Kode Promo</button>
       <button class="tab" data-tab="settings" data-testid="tab-settings"><svg class="ico"><use href="#i-gear"/></svg>Pengaturan</button>
@@ -397,6 +418,23 @@ tr.fresh{animation:fresh 2.4s ease}
       </div>
       <p class="err" id="contentErr" role="alert" data-testid="content-error"></p>
       <button class="btn btn-primary" id="saveContentBtn" data-testid="save-content-btn">Simpan testimoni & FAQ</button>
+
+      <div class="box" style="margin-top:22px" data-testid="gallery-box">
+        <div class="box-head"><div><h2>Galeri bukti pesanan selesai</h2><p class="muted" style="margin:4px 0 0">Screenshot bukti order / hasil followers. Tampil sebagai slider di katalog (maks 30).</p></div>
+          <label class="btn btn-ghost btn-xs" data-testid="gallery-add-btn"><svg class="ico"><use href="#i-plus"/></svg>Tambah gambar<input type="file" id="galFile" accept="image/png,image/jpeg,image/webp" multiple hidden data-testid="gallery-file-input"></label></div>
+        <div class="gal-grid" id="galGrid" data-testid="gallery-editor"></div>
+        <p class="muted" id="galEmpty">Belum ada gambar — bagian galeri disembunyikan di katalog.</p>
+        <p class="err" id="galErr" role="alert" data-testid="gallery-error"></p>
+        <button class="btn btn-primary" id="saveGalBtn" data-testid="gallery-save-btn">Simpan galeri</button>
+      </div>
+    </div>
+
+    <div class="view hidden" id="v-reviews">
+      <div class="box">
+        <div class="box-head"><div><h2>Ulasan dari pembeli</h2><p class="muted" style="margin:4px 0 0">Pembeli dengan pesanan berstatus <b>Selesai</b> bisa mengirim ulasan dari katalog. Ulasan tampil setelah kamu setujui.</p></div>
+          <select class="inp inp-sm" id="revFilter" style="width:170px" data-testid="reviews-filter"><option value="">Semua</option><option value="pending" selected>Menunggu</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option></select></div>
+        <div class="rev-list" id="revList" data-testid="reviews-list"></div>
+      </div>
     </div>
 
     <div class="view hidden" id="v-settings">
@@ -489,7 +527,7 @@ tr.fresh{animation:fresh 2.4s ease}
     <div class="grid3">
       <div class="field"><label for="prQuota">Kuota pemakaian</label><input class="inp" id="prQuota" type="number" min="0" value="0" data-testid="promo-quota-input"></div>
       <div class="field"><label for="prExp">Berlaku sampai</label><input class="inp" id="prExp" type="date" style="color-scheme:dark" data-testid="promo-expires-input"></div>
-      <div class="field"><label>&nbsp;</label><label class="sw"><input type="checkbox" id="prActive" checked data-testid="promo-active-checkbox">Aktif</label></div>
+      <div class="field"><label>&nbsp;</label><label class="sw"><input type="checkbox" id="prActive" checked data-testid="promo-active-checkbox">Aktif</label><label class="sw"><input type="checkbox" id="prPublic" checked data-testid="promo-public-checkbox">Tampil di banner</label></div>
     </div>
     <p class="muted" style="margin:-4px 0 12px">Isi 0 pada kuota / maks. potongan / min. belanja berarti tanpa batas. Tanggal kosong = tanpa batas waktu.</p>
     <p class="err" id="prErr" role="alert" data-testid="promo-form-error"></p>
@@ -538,7 +576,7 @@ tr.fresh{animation:fresh 2.4s ease}
   });
   $("#logoutBtn").addEventListener("click", function () { api("/api/logout", {}).catch(function () {}).then(showLogin); });
 
-  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); loadTop(); loadPromos(); startNotify(); }
+  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); loadTop(); loadPromos(); loadReviews(); startNotify(); }
   function loadStats() {
     return api("/api/admin/stats").then(function (s) {
       $("#sOrders").textContent = fmt(s.total_orders); $("#sRevenue").textContent = rupiah(s.revenue);
@@ -644,7 +682,7 @@ tr.fresh{animation:fresh 2.4s ease}
     else if (e.target.closest("[data-close]")) { closeProduct(); }
     else if ((b = e.target.closest(".tab"))) {
       $$(".tab").forEach(function (t) { t.classList.toggle("on", t === b); });
-      ["orders","products","promos","content","settings"].forEach(function (v) { $("#v-" + v).classList.toggle("hidden", v !== b.dataset.tab); });
+      ["orders","products","promos","reviews","content","settings"].forEach(function (v) { $("#v-" + v).classList.toggle("hidden", v !== b.dataset.tab); });
     } else if ((b = e.target.closest(".js-payrm"))) { b.closest(".pay-row").remove(); }
   });
 
@@ -827,7 +865,77 @@ tr.fresh{animation:fresh 2.4s ease}
     $("#testiRows").innerHTML = ""; $("#faqRows").innerHTML = "";
     d.testimonials.forEach(testiRow); d.faqs.forEach(faqRow); renumber();
   }
-  function loadContent() { return api("/api/content").then(fillContent).catch(function () {}); }
+  function loadContent() { return api("/api/admin/content").then(function (d) { fillContent(d); fillGallery(d.gallery); }).catch(function () {}); }
+
+  /* ---------- Galeri bukti ---------- */
+  function galItem(g) {
+    var div = document.createElement("div"); div.className = "gal-item"; div.dataset.image = g.image;
+    div.innerHTML = '<img src="' + esc(g.image) + '" alt="">' +
+      '<div class="gal-acts"><button type="button" class="icon-btn js-gmv" data-d="-1" aria-label="Geser kiri"><svg class="ico"><use href="#i-up"/></svg></button><button type="button" class="icon-btn js-gmv" data-d="1" aria-label="Geser kanan"><svg class="ico"><use href="#i-down"/></svg></button><button type="button" class="icon-btn rm js-grm" aria-label="Hapus" data-testid="gallery-remove-btn"><svg class="ico"><use href="#i-trash"/></svg></button></div>' +
+      '<input class="inp inp-sm" maxlength="80" placeholder="Keterangan (opsional)" value="' + esc(g.caption || "") + '" data-testid="gallery-caption-input">';
+    $("#galGrid").appendChild(div);
+  }
+  function galSync() { $("#galEmpty").style.display = $$(".gal-item").length ? "none" : "block"; }
+  function fillGallery(list) { $("#galGrid").innerHTML = ""; (list || []).forEach(galItem); galSync(); }
+  $("#galFile").addEventListener("change", function () {
+    var files = Array.prototype.slice.call(this.files), inp = this;
+    var room = 30 - $$(".gal-item").length;
+    if (files.length > room) { toast("Maksimal 30 gambar galeri", true); files = files.slice(0, room); }
+    var jobs = files.map(function (file) {
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 2 * 1024 * 1024) { toast(file.name + ": harus PNG/JPG/WEBP maks 2 MB", true); return Promise.resolve(); }
+      return new Promise(function (res) { var rd = new FileReader(); rd.onload = function () { res(rd.result); }; rd.readAsDataURL(file); })
+        .then(function (data) { return api("/api/admin/testi-image", {image:data}); })
+        .then(function (d) { galItem({image:d.url,caption:""}); galSync(); }, function (ex) { toast(ex.message, true); });
+    });
+    Promise.all(jobs).then(function () { inp.value = ""; if (jobs.length) toast("Gambar ditambahkan — klik Simpan galeri"); });
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".js-grm, .js-gmv"); if (!b) return;
+    var it = b.closest(".gal-item");
+    if (b.classList.contains("js-grm")) it.remove();
+    else if (b.dataset.d === "-1" && it.previousElementSibling) it.parentNode.insertBefore(it, it.previousElementSibling);
+    else if (b.dataset.d === "1" && it.nextElementSibling) it.parentNode.insertBefore(it.nextElementSibling, it);
+    galSync();
+  });
+  $("#saveGalBtn").addEventListener("click", function () {
+    var btn = this; $("#galErr").textContent = ""; busy(btn, true);
+    api("/api/admin/gallery", {items:$$(".gal-item").map(function (el) { return {image:el.dataset.image, caption:el.querySelector("input").value.trim()}; })})
+      .then(function (d) { fillGallery(d.gallery); toast("Galeri disimpan, katalog langsung terbarui"); })
+      .catch(function (ex) { $("#galErr").textContent = ex.message; }).then(function () { busy(btn, false); });
+  });
+
+  /* ---------- Ulasan pembeli ---------- */
+  var REV = {pending:["Menunggu","st-menunggu_pembayaran"],approved:["Disetujui","st-selesai"],rejected:["Ditolak","st-batal"]};
+  function loadReviews() { return api("/api/admin/reviews").then(function (d) { state.reviews = d; renderReviews(); }).catch(function () {}); }
+  function renderReviews() {
+    var f = $("#revFilter").value, list = state.reviews.filter(function (r) { return !f || r.status === f; });
+    var pend = state.reviews.filter(function (r) { return r.status === "pending"; }).length;
+    $("#revCnt").textContent = pend || "";
+    $("#revList").innerHTML = list.length ? list.map(function (r) {
+      return '<article class="rev" data-testid="review-' + r.id + '">' + (r.image ? '<a href="' + esc(r.image) + '" target="_blank" rel="noopener" class="rev-img"><img src="' + esc(r.image) + '" alt="Foto ulasan"></a>' : "") +
+        '<div class="rev-body"><div class="rev-top"><b>' + esc(r.name) + '</b><span class="stars-txt">' + new Array(r.rating + 1).join("&#9733;") + '<span style="opacity:.25">' + new Array(6 - r.rating).join("&#9733;") + "</span></span>" +
+        '<span class="st ' + REV[r.status][1] + '" data-testid="review-status-' + r.id + '">' + REV[r.status][0] + "</span></div>" +
+        '<p class="rev-text">' + esc(r.text) + "</p>" +
+        '<small class="muted">' + esc(r.product_name) + " · " + esc(r.order_code) + " · " + new Date(r.created_at).toLocaleString("id-ID", {dateStyle:"medium",timeStyle:"short"}) + "</small>" +
+        '<div class="acts" style="margin-top:10px">' +
+          (r.status !== "approved" ? '<button class="btn btn-ok btn-xs js-rv" data-id="' + r.id + '" data-s="approved" data-testid="review-approve-' + r.id + '">Setujui</button>' : "") +
+          (r.status !== "rejected" ? '<button class="btn btn-ghost btn-xs js-rv" data-id="' + r.id + '" data-s="rejected" data-testid="review-reject-' + r.id + '">Tolak</button>' : "") +
+          '<button class="btn btn-danger btn-xs js-rvdel" data-id="' + r.id + '" data-testid="review-delete-' + r.id + '">Hapus</button></div></div></article>';
+    }).join("") : '<p class="empty">Tidak ada ulasan' + (f ? " dengan status ini" : "") + ".</p>";
+  }
+  $("#revFilter").addEventListener("change", renderReviews);
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".js-rv, .js-rvdel"); if (!b) return;
+    var id = Number(b.dataset.id);
+    if (b.classList.contains("js-rvdel")) {
+      if (!confirm("Hapus ulasan ini permanen?")) return;
+      api("/api/admin/reviews/delete", {id:id}).then(function () { toast("Ulasan dihapus"); loadReviews(); }).catch(function (ex) { toast(ex.message, true); });
+    } else {
+      busy(b, true);
+      api("/api/admin/reviews/status", {id:id,status:b.dataset.s}).then(function () { toast(b.dataset.s === "approved" ? "Ulasan disetujui & tampil di katalog" : "Ulasan ditolak"); loadReviews(); })
+        .catch(function (ex) { toast(ex.message, true); busy(b, false); });
+    }
+  });
   $("#addTestiBtn").addEventListener("click", function () { testiRow({name:"",role:"",rating:5,text:"",image:""}).querySelector("input").focus(); renumber(); });
   $("#addFaqBtn").addEventListener("click", function () { faqRow({q:"",a:""}).querySelector("input").focus(); renumber(); });
   document.addEventListener("click", function (e) {
@@ -874,7 +982,7 @@ tr.fresh{animation:fresh 2.4s ease}
       var expired = p.expires && p.expires < today, full = p.quota && p.used >= p.quota;
       var st = !p.active ? ['b-off', "Nonaktif"] : expired ? ['b-off', "Kedaluwarsa"] : full ? ['b-off', "Kuota habis"] : ['b-on', "Aktif"];
       return '<tr class="' + (st[1] === "Aktif" ? "" : "off") + '" data-testid="promo-row-' + p.id + '"><td><span class="code-chip">' + esc(p.code) + "</span>" + (p.description ? "<small>" + esc(p.description) + "</small>" : "") + "</td>" +
-        "<td><b>" + promoLabel(p) + "</b></td><td>" + (p.min_total ? "Min. " + rupiah(p.min_total) : "Tanpa minimal") + "</td>" +
+        "<td><b>" + promoLabel(p) + "</b></td><td>" + (p.public ? '<span class="badge b-on" style="margin-bottom:4px">Banner</span><br>' : "") + (p.min_total ? "Min. " + rupiah(p.min_total) : "Tanpa minimal") + "</td>" +
         "<td>" + fmt(p.used) + " / " + (p.quota ? fmt(p.quota) : "&infin;") + "</td><td>" + (p.expires ? new Date(p.expires + "T00:00:00").toLocaleDateString("id-ID", {dateStyle:"medium"}) : "Tanpa batas") + "</td>" +
         '<td><span class="badge ' + st[0] + '" data-testid="promo-status-' + p.id + '">' + st[1] + "</span></td>" +
         '<td><div class="acts"><button class="btn btn-ghost btn-xs js-pr-edit" data-id="' + p.id + '" data-testid="promo-edit-' + p.id + '">Edit</button>' +
@@ -886,9 +994,9 @@ tr.fresh{animation:fresh 2.4s ease}
   var PF = {id:"#prId",code:"#prCode",description:"#prDesc",type:"#prType",value:"#prValue",min_total:"#prMin",max_discount:"#prMax",quota:"#prQuota",expires:"#prExp"};
   function syncPromoType() { $("#prValueLbl").textContent = $("#prType").value === "percent" ? "Nilai (%)" : "Potongan (Rp)"; $("#prMax").disabled = $("#prType").value !== "percent"; }
   function openPromo(p) {
-    var d = p || {id:"",code:"",description:"",type:"percent",value:10,min_total:0,max_discount:0,quota:0,expires:"",active:true};
+    var d = p || {id:"",code:"",description:"",type:"percent",value:10,min_total:0,max_discount:0,quota:0,expires:"",active:true,public:true};
     Object.keys(PF).forEach(function (k) { $(PF[k]).value = d[k]; });
-    $("#prActive").checked = !!d.active; $("#prErr").textContent = ""; $("#prTitle").textContent = p ? "Edit kode promo" : "Buat kode promo";
+    $("#prActive").checked = !!d.active; $("#prPublic").checked = d.public !== false && d.public !== 0; $("#prErr").textContent = ""; $("#prTitle").textContent = p ? "Edit kode promo" : "Buat kode promo";
     syncPromoType(); promoModal.classList.add("open"); setTimeout(function () { $("#prCode").focus(); }, 200);
   }
   function promoById(id) { return state.promos.filter(function (p) { return p.id === id; })[0]; }
@@ -901,7 +1009,7 @@ tr.fresh{animation:fresh 2.4s ease}
   $("#promoForm").addEventListener("submit", function (e) {
     e.preventDefault(); $("#prErr").textContent = "";
     var data = {}; Object.keys(PF).forEach(function (k) { data[k] = $(PF[k]).value.trim(); });
-    data.id = data.id ? Number(data.id) : null; data.code = data.code.toUpperCase(); data.active = $("#prActive").checked;
+    data.id = data.id ? Number(data.id) : null; data.code = data.code.toUpperCase(); data.active = $("#prActive").checked; data.public = $("#prPublic").checked;
     if (data.type !== "percent") data.max_discount = 0;
     savePromo(data, e.submitter).then(function (p) { promoModal.classList.remove("open"); toast("Kode " + p.code + " disimpan"); }, function (ex) { $("#prErr").textContent = ex.message; });
   });
