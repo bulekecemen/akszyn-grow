@@ -70,6 +70,8 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 MAX_BODY = 4 * 1024 * 1024
 MAX_JSON_BODY = 64 * 1024
 QRIS_MAX = 2 * 1024 * 1024
+TESTI_DIR = DATA_DIR / "uploads" / "testimoni"
+TESTI_URL_RE = re.compile(r"/api/testi-image/([a-f0-9]{16}\.(?:png|jpg|webp))")
 IMAGE_TYPES = {b"\x89PNG\r\n\x1a\n": ("png", "image/png"), b"\xff\xd8\xff": ("jpg", "image/jpeg"), b"RIFF": ("webp", "image/webp")}
 
 
@@ -601,14 +603,61 @@ def h_admin_content_save(c, req):
         clean_t.append({"name": require_str(t, "name", 2, 40, "Nama testimoni"),
                         "role": require_str(t, "role", 0, 50, "Keterangan testimoni"),
                         "rating": require_int(t, "rating", 1, 5, "Rating"),
-                        "text": require_str(t, "text", 5, 300, "Isi testimoni")})
+                        "text": require_str(t, "text", 5, 300, "Isi testimoni"),
+                        "image": testi_image_url(t.get("image"))})
     for f in faqs:
         if not isinstance(f, dict):
             raise ApiError(400, "FAQ tidak valid")
         clean_f.append({"q": require_str(f, "q", 5, 150, "Pertanyaan FAQ"), "a": require_str(f, "a", 5, 600, "Jawaban FAQ")})
     set_setting(c, "testimonials", json.dumps(clean_t))
     set_setting(c, "faqs", json.dumps(clean_f))
+    keep = {t["image"].rsplit("/", 1)[1] for t in clean_t if t["image"]}
+    if TESTI_DIR.exists():
+        for f in TESTI_DIR.iterdir():
+            if f.is_file() and f.name not in keep and time.time() - f.stat().st_mtime > 3600:
+                f.unlink()
     return get_content(c)
+
+
+def testi_image_url(v):
+    if not v:
+        return ""
+    m = TESTI_URL_RE.fullmatch(str(v))
+    if not m or not (TESTI_DIR / m.group(1)).is_file():
+        raise ApiError(400, "Gambar testimoni tidak ditemukan, unggah ulang")
+    return m.group(0)
+
+
+def h_admin_testi_upload(c, req):
+    data, kind = decode_image(req["json"].get("image"))
+    TESTI_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{secrets.token_hex(8)}.{kind[0]}"
+    (TESTI_DIR / name).write_bytes(data)
+    return {"url": f"/api/testi-image/{name}"}
+
+
+def h_testi_image(name):
+    f = TESTI_DIR / name
+    if not f.is_file():
+        return json_response(404, {"error": "Gambar tidak ditemukan"})
+    ctype = next(t for e, t in IMAGE_TYPES.values() if e == f.suffix[1:])
+    return 200, [("Content-Type", ctype), ("Cache-Control", "public, max-age=604800, immutable")], f.read_bytes()
+
+
+def decode_image(raw):
+    m = re.fullmatch(r"data:image/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)", str(raw or ""))
+    if not m:
+        raise ApiError(400, "Format gambar harus PNG, JPG, atau WEBP")
+    try:
+        data = base64.b64decode(m.group(2), validate=False)
+    except ValueError:
+        raise ApiError(400, "Data gambar rusak")
+    if not data or len(data) > QRIS_MAX:
+        raise ApiError(400, "Ukuran gambar maksimal 2 MB")
+    kind = next((v for sig, v in IMAGE_TYPES.items() if data.startswith(sig)), None)
+    if not kind or (kind[0] == "webp" and data[8:12] != b"WEBP"):
+        raise ApiError(400, "File bukan gambar PNG/JPG/WEBP yang valid")
+    return data, kind
 
 
 def qris_file():
@@ -624,18 +673,7 @@ def h_qris_image(c, req):
 
 
 def h_admin_qris_upload(c, req):
-    m = re.fullmatch(r"data:image/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)", str(req["json"].get("image", "")))
-    if not m:
-        raise ApiError(400, "Format gambar harus PNG, JPG, atau WEBP")
-    try:
-        data = base64.b64decode(m.group(2), validate=False)
-    except ValueError:
-        raise ApiError(400, "Data gambar rusak")
-    if not data or len(data) > QRIS_MAX:
-        raise ApiError(400, "Ukuran gambar maksimal 2 MB")
-    kind = next((v for sig, v in IMAGE_TYPES.items() if data.startswith(sig)), None)
-    if not kind or (kind[0] == "webp" and data[8:12] != b"WEBP"):
-        raise ApiError(400, "File bukan gambar PNG/JPG/WEBP yang valid")
+    data, kind = decode_image(req["json"].get("image"))
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     old = qris_file()
     tmp = UPLOAD_DIR / f".qris.{kind[0]}.tmp"
@@ -743,6 +781,7 @@ ROUTES = {
     ("GET", "/api/qris-image"): (h_qris_image, False),
     ("POST", "/api/admin/content"): (h_admin_content_save, True),
     ("POST", "/api/admin/qris"): (h_admin_qris_upload, True),
+    ("POST", "/api/admin/testi-image"): (h_admin_testi_upload, True),
     ("POST", "/api/admin/qris/delete"): (h_admin_qris_delete, True),
     ("GET", "/api/admin/revenue"): (h_admin_revenue, True),
     ("POST", "/api/promo/check"): (h_promo_check, False),
@@ -771,12 +810,15 @@ def handle(method, path, headers, body, ip="?"):
     req = {"token": cookies.get("akz_session") or None, "ip": ip, "set_cookie": None, "json": {},
            "query": {k: v[0] for k, v in parse_qs(parts.query).items()},
            "secure": headers.get("x-forwarded-proto", "") == "https"}
+    ti = TESTI_URL_RE.fullmatch(path)
+    if ti:
+        return h_testi_image(ti.group(1)) if method in ("GET", "HEAD") else json_response(405, {"error": "Metode tidak diizinkan"})
     m = DELETE_RE.match(path)
     route = ROUTES.get((method, path))
     if not route and not (m and method == "POST"):
         return json_response(404, {"error": "Endpoint tidak ditemukan"})
     if method == "POST":
-        if len(body) > (MAX_BODY if path == "/api/admin/qris" else MAX_JSON_BODY):
+        if len(body) > (MAX_BODY if path in ("/api/admin/qris", "/api/admin/testi-image") else MAX_JSON_BODY):
             return json_response(413, {"error": "Body terlalu besar"})
         try:
             data = json.loads(body.decode("utf-8") or "{}")

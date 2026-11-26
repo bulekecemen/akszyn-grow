@@ -73,6 +73,8 @@ contoh ditampilkan dan pesanan disimpan ke `localStorage` (`akszyn_orders`).
 | POST | `/api/admin/content` | `{testimonials:[{name,role,rating,text}], faqs:[{q,a}]}` |
 | POST | `/api/admin/qris` | `{image:"data:image/png;base64,..."}` (PNG/JPG/WEBP, maks 2 MB) |
 | POST | `/api/admin/qris/delete` | hapus gambar QRIS |
+| POST | `/api/admin/testi-image` | `{image:"data:image/...;base64,..."}` → `{url}` gambar testimoni (maks 2 MB) |
+| GET  | `/api/testi-image/<nama>` | file gambar testimoni |
 | GET  | `/api/admin/revenue?months=12` | data grafik pendapatan per bulan |
 | POST | `/api/promo/check` | `{code, product_id, qty}` → subtotal, diskon, total (dibatasi 20 cek/menit per IP) |
 | GET/POST | `/api/admin/promos` | daftar / buat-ubah kode promo (`type`: `percent`/`fixed`) |

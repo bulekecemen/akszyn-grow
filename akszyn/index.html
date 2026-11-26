@@ -167,6 +167,17 @@ section{padding:84px 0}
 .t-card:hover{transform:translateY(-4px)}
 .stars{display:flex;gap:3px;color:var(--amber)}
 .stars svg{width:17px;height:17px}
+.t-img{position:relative;display:block;width:100%;aspect-ratio:4/3;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:zoom-in;background:rgba(255,255,255,.04)}
+.t-img img{width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}
+.t-img:hover img{transform:scale(1.05)}
+.t-img .zoom-ico{position:absolute;right:10px;bottom:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(14,17,32,.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;opacity:0;transform:scale(.8);transition:opacity .3s,transform .3s var(--ease)}
+.t-img:hover .zoom-ico,.t-img:focus-visible .zoom-ico{opacity:1;transform:none}
+.t-img .zoom-ico svg{width:16px;height:16px}
+.lb{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:20px;background:rgba(5,7,16,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s;cursor:zoom-out}
+.lb.open{opacity:1;visibility:visible;transition:opacity .3s}
+.lb img{max-width:min(900px,100%);max-height:calc(100dvh - 40px);border-radius:16px;box-shadow:0 40px 90px rgba(0,0,0,.6);transform:scale(.94);transition:transform .4s var(--ease)}
+.lb.open img{transform:none}
+.lb .x{position:absolute;top:18px;right:18px}
 .t-card blockquote{margin:0;font-size:15.5px;color:#dfe3f7;flex:1}
 .who{display:flex;align-items:center;gap:12px}
 .ava{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-family:var(--head);font-weight:700;color:#0b0d1a}
@@ -561,6 +572,7 @@ textarea.inp{resize:vertical;min-height:70px}
   </div>
 </div>
 
+<div class="lb" id="lightbox" role="dialog" aria-modal="true" aria-label="Gambar testimoni" data-testid="testimonial-lightbox"><button class="x" aria-label="Tutup" data-testid="lightbox-close"><svg class="ico"><use href="#i-close"/></svg></button><img id="lbImg" alt=""></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -675,6 +687,7 @@ textarea.inp{resize:vertical;min-height:70px}
     if (d.testimonials && d.testimonials.length) {
       $("#testiGrid").innerHTML = d.testimonials.map(function (t, i) {
         return '<article class="t-card reveal d' + (i % 3) + '" data-testid="testimonial-' + i + '"><div class="stars" aria-label="' + t.rating + ' bintang">' + new Array(t.rating + 1).join('<svg><use href="#i-star"/></svg>') + "</div>" +
+          (t.image ? '<button type="button" class="t-img js-lb" data-src="' + esc(t.image) + '" aria-label="Perbesar gambar testimoni ' + esc(t.name) + '" data-testid="testimonial-image-' + i + '"><img src="' + esc(t.image) + '" alt="Testimoni ' + esc(t.name) + '" loading="lazy"><span class="zoom-ico"><svg><use href="#i-plus"/></svg></span></button>' : "") +
           "<blockquote>&ldquo;" + esc(t.text) + "&rdquo;</blockquote>" +
           '<div class="who"><span class="ava" style="background:linear-gradient(135deg,' + AVA[i % AVA.length] + ')">' + esc(initials(t.name)) + "</span><div><b>" + esc(t.name) + "</b><small>" + esc(t.role) + "</small></div></div></article>";
       }).join("");
@@ -872,8 +885,15 @@ textarea.inp{resize:vertical;min-height:70px}
     if (c) { var v = c.dataset.copy; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { toast("Disalin: " + v); }, function () { toast(v); }); return; }
     if (e.target.closest("#navLinks a")) setNav(false);
     var qi = e.target.closest(".qris img"); if (qi) qi.classList.toggle("zoom");
+    var lb = e.target.closest(".js-lb");
+    if (lb) { $("#lbImg").src = lb.dataset.src; $("#lbImg").alt = lb.querySelector("img").alt; $("#lightbox").classList.add("open"); return; }
+    if (e.target.closest("#lightbox")) $("#lightbox").classList.remove("open");
   });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if ($("#lightbox").classList.contains("open")) $("#lightbox").classList.remove("open");
+    else if (modal.classList.contains("open")) closeModal();
+  });
 
   var nav = $("#nav"), tgl = $("#navToggle");
   function setNav(open) { nav.classList.toggle("open", open); tgl.setAttribute("aria-expanded", String(open)); tgl.setAttribute("aria-label", open ? "Tutup menu" : "Buka menu"); }

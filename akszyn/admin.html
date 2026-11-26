@@ -137,6 +137,10 @@ tr.off td:last-child{opacity:1}
 .ed-item .ed-acts{position:absolute;top:10px;right:10px;display:flex;gap:6px}
 .ed-item .ed-acts .icon-btn{width:32px;height:32px;color:var(--muted)}
 .ed-item .ed-acts .icon-btn.rm{color:var(--pink)}
+.t-up{display:flex;gap:12px;align-items:center}
+.t-thumb{width:64px;height:64px;border-radius:12px;flex:none;overflow:hidden;display:grid;place-items:center;background:rgba(255,255,255,.05);border:1px dashed var(--line);color:var(--muted)}
+.t-thumb img{width:100%;height:100%;object-fit:cover}
+.t-up .btn{margin-right:6px}
 .ed-num{font-size:12px;font-weight:700;color:var(--cyan);margin-bottom:8px;display:block}
 textarea.inp{resize:vertical;min-height:70px}
 .report{background:linear-gradient(135deg,rgba(124,92,252,.12),rgba(34,211,238,.06));border-color:rgba(124,92,252,.3)}
@@ -776,9 +780,35 @@ tr.fresh{animation:fresh 2.4s ease}
       '<div class="field"><label>Nama</label><input class="inp inp-sm" data-k="name" maxlength="40" value="' + esc(t.name) + '" data-testid="testi-name-input"></div>' +
       '<div class="field"><label>Keterangan</label><input class="inp inp-sm" data-k="role" maxlength="50" value="' + esc(t.role) + '" placeholder="Pemilik online shop" data-testid="testi-role-input"></div>' +
       '<div class="field"><label>Rating</label><select class="inp inp-sm" data-k="rating" data-testid="testi-rating-select">' + [5,4,3,2,1].map(function (r) { return '<option value="' + r + '"' + (r === t.rating ? " selected" : "") + ">" + r + "</option>"; }).join("") + "</select></div></div>" +
-      '<div class="field" style="margin:0"><label>Isi testimoni</label><textarea class="inp inp-sm" data-k="text" maxlength="300" data-testid="testi-text-input">' + esc(t.text) + "</textarea></div>";
-    $("#testiRows").appendChild(div); return div;
+      '<div class="field"><label>Isi testimoni</label><textarea class="inp inp-sm" data-k="text" maxlength="300" data-testid="testi-text-input">' + esc(t.text) + "</textarea></div>" +
+      '<div class="t-up"><div class="t-thumb"></div><div><label class="btn btn-ghost btn-xs t-pick"><svg class="ico"><use href="#i-image"/></svg><span>Upload gambar</span><input type="file" accept="image/png,image/jpeg,image/webp" hidden class="js-tfile" data-testid="testi-image-input"></label>' +
+      '<button type="button" class="btn btn-danger btn-xs js-timg-rm" data-testid="testi-image-remove-btn">Hapus gambar</button><small class="muted" style="display:block;margin-top:6px">Foto pelanggan / screenshot bukti, PNG/JPG/WEBP maks 2 MB (opsional)</small></div>' +
+      '<input type="hidden" data-k="image" value="' + esc(t.image || "") + '"></div>';
+    $("#testiRows").appendChild(div); setThumb(div); return div;
   }
+  function setThumb(item) {
+    var url = item.querySelector("[data-k=image]").value;
+    item.querySelector(".t-thumb").innerHTML = url ? '<img src="' + esc(url) + '" alt="Gambar testimoni" data-testid="testi-image-preview">' : '<svg class="ico"><use href="#i-image"/></svg>';
+    item.querySelector(".js-timg-rm").classList.toggle("hidden", !url);
+    item.querySelector(".t-pick span").textContent = url ? "Ganti gambar" : "Upload gambar";
+  }
+  document.addEventListener("change", function (e) {
+    var inp = e.target.closest(".js-tfile"); if (!inp || !inp.files[0]) return;
+    var file = inp.files[0], item = inp.closest(".testi-item"), pick = item.querySelector(".t-pick");
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast("Format harus PNG, JPG, atau WEBP", true); inp.value = ""; return; }
+    if (file.size > 2 * 1024 * 1024) { toast("Ukuran gambar maksimal 2 MB", true); inp.value = ""; return; }
+    var rd = new FileReader(); pick.style.opacity = ".5"; pick.querySelector("span").textContent = "Mengunggah...";
+    rd.onload = function () {
+      api("/api/admin/testi-image", {image:rd.result}).then(function (d) {
+        item.querySelector("[data-k=image]").value = d.url; toast("Gambar terunggah — klik Simpan untuk menerapkan");
+      }).catch(function (ex) { toast(ex.message, true); }).then(function () { pick.style.opacity = ""; inp.value = ""; setThumb(item); });
+    };
+    rd.readAsDataURL(file);
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".js-timg-rm"); if (!b) return;
+    var item = b.closest(".testi-item"); item.querySelector("[data-k=image]").value = ""; setThumb(item);
+  });
   function faqRow(f) {
     var div = document.createElement("div"); div.className = "ed-item faq-item";
     div.innerHTML = edActs() + '<span class="ed-num"></span>' +
@@ -798,7 +828,7 @@ tr.fresh{animation:fresh 2.4s ease}
     d.testimonials.forEach(testiRow); d.faqs.forEach(faqRow); renumber();
   }
   function loadContent() { return api("/api/content").then(fillContent).catch(function () {}); }
-  $("#addTestiBtn").addEventListener("click", function () { testiRow({name:"",role:"",rating:5,text:""}).querySelector("input").focus(); renumber(); });
+  $("#addTestiBtn").addEventListener("click", function () { testiRow({name:"",role:"",rating:5,text:"",image:""}).querySelector("input").focus(); renumber(); });
   $("#addFaqBtn").addEventListener("click", function () { faqRow({q:"",a:""}).querySelector("input").focus(); renumber(); });
   document.addEventListener("click", function (e) {
     var b = e.target.closest(".js-edrm, .js-mv"); if (!b) return;
@@ -811,7 +841,7 @@ tr.fresh{animation:fresh 2.4s ease}
   $("#saveContentBtn").addEventListener("click", function () {
     var btn = this, val = function (el, k) { return el.querySelector("[data-k=" + k + "]").value.trim(); };
     var body = {
-      testimonials: $$(".testi-item").map(function (el) { return {name:val(el, "name"),role:val(el, "role"),rating:Number(val(el, "rating")),text:val(el, "text")}; }),
+      testimonials: $$(".testi-item").map(function (el) { return {name:val(el, "name"),role:val(el, "role"),rating:Number(val(el, "rating")),text:val(el, "text"),image:val(el, "image")}; }),
       faqs: $$(".faq-item").map(function (el) { return {q:val(el, "q"),a:val(el, "a")}; })
     };
     $("#contentErr").textContent = ""; busy(btn, true);
