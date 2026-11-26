@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Akszyn Store backend - hanya modul standar Python (http.server + sqlite3)."""
+import csv
 import hashlib
+import io
 import hmac
 import json
 import mimetypes
@@ -11,10 +13,10 @@ import sqlite3
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -22,7 +24,75 @@ DB_PATH = DATA_DIR / "toko.db"
 PBKDF2_ITER = 200_000
 SESSION_TTL = 60 * 60 * 12
 STATUSES = ["menunggu_pembayaran", "dibayar", "diproses", "selesai", "batal"]
-STATIC_ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html"}
+STATIC_WIB = timezone(timedelta(hours=7))
+STATUS_LABEL = {"menunggu_pembayaran": "Menunggu pembayaran", "dibayar": "Dibayar", "diproses": "Diproses",
+                "selesai": "Selesai", "batal": "Batal"}
+PAID = ("dibayar", "diproses", "selesai")
+
+
+class RawResponse:
+    def __init__(self, body, ctype, filename):
+        self.body, self.ctype, self.filename = body, ctype, filename
+
+
+def to_wib(iso):
+    return datetime.fromisoformat(iso).astimezone(WIB)
+
+
+def csv_safe(v):
+    # Cegah formula injection di Excel untuk teks dari pembeli.
+    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+def csv_response(rows, filename):
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=";", lineterminator="\r\n").writerows([[csv_safe(v) for v in r] for r in rows])
+    return RawResponse(("\ufeff" + buf.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", filename)
+
+
+def h_admin_export(c, req):
+    kind = req["query"].get("type", "orders")
+    month = req["query"].get("month", "")
+    if kind == "orders":
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+            raise ApiError(400, "Format bulan harus YYYY-MM")
+        rows = [["No. Transaksi", "Tanggal (WIB)", "Pembeli", "WhatsApp", "Layanan", "Jumlah", "Satuan", "Tujuan",
+                 "Catatan", "Metode Bayar", "Status", "Total (Rp)"]]
+        total_all = total_paid = 0
+        for o in c.execute("SELECT * FROM orders ORDER BY id").fetchall():
+            t = to_wib(o["created_at"])
+            if t.strftime("%Y-%m") != month:
+                continue
+            rows.append([o["code"], t.strftime("%Y-%m-%d %H:%M"), o["buyer_name"], o["whatsapp"], o["product_name"], o["qty"],
+                         o["unit"], o["target"], o["note"], o["payment_method"].upper(), STATUS_LABEL.get(o["status"], o["status"]), o["total"]])
+            total_all += o["total"]
+            total_paid += o["total"] if o["status"] in PAID else 0
+        rows += [[], ["Jumlah pesanan", len(rows) - 1], ["Total nilai pesanan (Rp)", total_all],
+                 ["Pendapatan (dibayar/diproses/selesai) (Rp)", total_paid]]
+        return csv_response(rows, f"akszyn-pesanan-{month}.csv")
+    if kind == "monthly":
+        months = {}
+        for o in c.execute("SELECT status,total,created_at FROM orders").fetchall():
+            key = to_wib(o["created_at"]).strftime("%Y-%m")
+            m = months.setdefault(key, {"n": 0, "paid_n": 0, "done": 0, "cancel": 0, "pending": 0, "revenue": 0})
+            m["n"] += 1
+            if o["status"] in PAID:
+                m["paid_n"] += 1
+                m["revenue"] += o["total"]
+            m["done"] += o["status"] == "selesai"
+            m["cancel"] += o["status"] == "batal"
+            m["pending"] += o["status"] == "menunggu_pembayaran"
+        rows = [["Bulan", "Total Pesanan", "Pesanan Dibayar", "Selesai", "Menunggu", "Batal", "Pendapatan (Rp)", "Rata-rata per Pesanan Dibayar (Rp)"]]
+        for k in sorted(months, reverse=True):
+            m = months[k]
+            rows.append([k, m["n"], m["paid_n"], m["done"], m["pending"], m["cancel"], m["revenue"],
+                         m["revenue"] // m["paid_n"] if m["paid_n"] else 0])
+        rows += [[], ["Total pendapatan (Rp)", sum(m["revenue"] for m in months.values())]]
+        return csv_response(rows, f"akszyn-ringkasan-bulanan-{datetime.now(WIB):%Y%m%d}.csv")
+    raise ApiError(400, "Jenis laporan tidak valid")
+
+
+ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html"}
 _db_lock = threading.Lock()
 _login_attempts = {}
 _order_attempts = {}
@@ -376,6 +446,74 @@ def h_admin_password(c, req):
     return {"ok": True}
 
 
+WIB = timezone(timedelta(hours=7))
+STATUS_LABEL = {"menunggu_pembayaran": "Menunggu pembayaran", "dibayar": "Dibayar", "diproses": "Diproses",
+                "selesai": "Selesai", "batal": "Batal"}
+PAID = ("dibayar", "diproses", "selesai")
+
+
+class RawResponse:
+    def __init__(self, body, ctype, filename):
+        self.body, self.ctype, self.filename = body, ctype, filename
+
+
+def to_wib(iso):
+    return datetime.fromisoformat(iso).astimezone(WIB)
+
+
+def csv_safe(v):
+    # Cegah formula injection di Excel untuk teks dari pembeli.
+    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+def csv_response(rows, filename):
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=";", lineterminator="\r\n").writerows([[csv_safe(v) for v in r] for r in rows])
+    return RawResponse(("\ufeff" + buf.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", filename)
+
+
+def h_admin_export(c, req):
+    kind = req["query"].get("type", "orders")
+    month = req["query"].get("month", "")
+    if kind == "orders":
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+            raise ApiError(400, "Format bulan harus YYYY-MM")
+        rows = [["No. Transaksi", "Tanggal (WIB)", "Pembeli", "WhatsApp", "Layanan", "Jumlah", "Satuan", "Tujuan",
+                 "Catatan", "Metode Bayar", "Status", "Total (Rp)"]]
+        total_all = total_paid = 0
+        for o in c.execute("SELECT * FROM orders ORDER BY id").fetchall():
+            t = to_wib(o["created_at"])
+            if t.strftime("%Y-%m") != month:
+                continue
+            rows.append([o["code"], t.strftime("%Y-%m-%d %H:%M"), o["buyer_name"], o["whatsapp"], o["product_name"], o["qty"],
+                         o["unit"], o["target"], o["note"], o["payment_method"].upper(), STATUS_LABEL.get(o["status"], o["status"]), o["total"]])
+            total_all += o["total"]
+            total_paid += o["total"] if o["status"] in PAID else 0
+        rows += [[], ["Jumlah pesanan", len(rows) - 1], ["Total nilai pesanan (Rp)", total_all],
+                 ["Pendapatan (dibayar/diproses/selesai) (Rp)", total_paid]]
+        return csv_response(rows, f"akszyn-pesanan-{month}.csv")
+    if kind == "monthly":
+        months = {}
+        for o in c.execute("SELECT status,total,created_at FROM orders").fetchall():
+            key = to_wib(o["created_at"]).strftime("%Y-%m")
+            m = months.setdefault(key, {"n": 0, "paid_n": 0, "done": 0, "cancel": 0, "pending": 0, "revenue": 0})
+            m["n"] += 1
+            if o["status"] in PAID:
+                m["paid_n"] += 1
+                m["revenue"] += o["total"]
+            m["done"] += o["status"] == "selesai"
+            m["cancel"] += o["status"] == "batal"
+            m["pending"] += o["status"] == "menunggu_pembayaran"
+        rows = [["Bulan", "Total Pesanan", "Pesanan Dibayar", "Selesai", "Menunggu", "Batal", "Pendapatan (Rp)", "Rata-rata per Pesanan Dibayar (Rp)"]]
+        for k in sorted(months, reverse=True):
+            m = months[k]
+            rows.append([k, m["n"], m["paid_n"], m["done"], m["pending"], m["cancel"], m["revenue"],
+                         m["revenue"] // m["paid_n"] if m["paid_n"] else 0])
+        rows += [[], ["Total pendapatan (Rp)", sum(m["revenue"] for m in months.values())]]
+        return csv_response(rows, f"akszyn-ringkasan-bulanan-{datetime.now(WIB):%Y%m%d}.csv")
+    raise ApiError(400, "Jenis laporan tidak valid")
+
+
 ROUTES = {
     ("GET", "/api/products"): (h_products, False),
     ("GET", "/api/settings"): (h_settings, False),
@@ -392,6 +530,7 @@ ROUTES = {
     ("GET", "/api/admin/settings"): (h_admin_settings_get, True),
     ("POST", "/api/admin/settings"): (h_admin_settings_save, True),
     ("POST", "/api/admin/password"): (h_admin_password, True),
+    ("GET", "/api/admin/export"): (h_admin_export, True),
 }
 DELETE_RE = re.compile(r"^/api/admin/products/(\d+)/delete$")
 
@@ -404,11 +543,13 @@ def json_response(status, data, extra=None):
 
 def handle(method, path, headers, body, ip="?"):
     """Fungsi inti: dipakai http.server di bawah dan adaptor ASGI apa pun."""
-    path = urlsplit(path).path.rstrip("/") or "/"
+    parts = urlsplit(path)
+    path = parts.path.rstrip("/") or "/"
     if not path.startswith("/api/"):
         return serve_static(path) if method in ("GET", "HEAD") else json_response(405, {"error": "Metode tidak diizinkan"})
     cookies = dict(p.strip().split("=", 1) for p in headers.get("cookie", "").split(";") if "=" in p)
     req = {"token": cookies.get("akz_session") or None, "ip": ip, "set_cookie": None, "json": {},
+           "query": {k: v[0] for k, v in parse_qs(parts.query).items()},
            "secure": headers.get("x-forwarded-proto", "") == "https"}
     m = DELETE_RE.match(path)
     route = ROUTES.get((method, path))
@@ -432,6 +573,9 @@ def handle(method, path, headers, body, ip="?"):
             result = h_admin_product_delete(c, req, int(m.group(1))) if m else route[0](c, req)
     except ApiError as e:
         return json_response(e.status, {"error": e.message})
+    if isinstance(result, RawResponse):
+        return 200, [("Content-Type", result.ctype), ("Cache-Control", "no-store"),
+                     ("Content-Disposition", f'attachment; filename="{result.filename}"')], result.body
     extra = [("Set-Cookie", req["set_cookie"])] if req["set_cookie"] else []
     return json_response(200, result, extra)
 

@@ -110,6 +110,8 @@ tr.off td:last-child{opacity:1}
 .icon-btn{width:40px;height:38px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);cursor:pointer;display:grid;place-items:center;color:var(--pink);transition:background-color .2s}
 .icon-btn:hover{background:rgba(244,114,182,.14)}
 .muted{color:var(--muted);font-size:13px}
+.report{background:linear-gradient(135deg,rgba(124,92,252,.12),rgba(34,211,238,.06));border-color:rgba(124,92,252,.3)}
+input[type=month].inp{color-scheme:dark}
 
 .modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;visibility:hidden;opacity:0;transition:opacity .3s,visibility 0s .3s}
 .modal.open{visibility:visible;opacity:1;transition:opacity .3s}
@@ -150,6 +152,7 @@ tr.off td:last-child{opacity:1}
   <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></g></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></g></symbol>
 </svg>
 
@@ -197,6 +200,16 @@ tr.off td:last-child{opacity:1}
     </nav>
 
     <div class="view" id="v-orders">
+      <div class="box report">
+        <div class="box-head" style="margin-bottom:0">
+          <div><h2>Ekspor laporan</h2><p class="muted" style="margin:4px 0 0">File CSV, langsung bisa dibuka di Excel / Google Sheets.</p></div>
+          <div class="tools">
+            <input class="inp inp-sm" type="month" id="rMonth" style="width:170px" aria-label="Bulan laporan" data-testid="report-month-input">
+            <button class="btn btn-primary btn-xs" id="exportOrdersBtn" data-testid="export-orders-btn"><svg class="ico"><use href="#i-download"/></svg>Pesanan bulan ini</button>
+            <button class="btn btn-ghost btn-xs" id="exportMonthlyBtn" data-testid="export-monthly-btn"><svg class="ico"><use href="#i-download"/></svg>Ringkasan pendapatan per bulan</button>
+          </div>
+        </div>
+      </div>
       <div class="box">
         <div class="box-head"><h2>Daftar pesanan</h2>
           <div class="tools">
@@ -355,6 +368,29 @@ tr.off td:last-child{opacity:1}
   }
   $("#oSearch").addEventListener("input", renderOrders);
   $("#oFilter").addEventListener("change", renderOrders);
+  var now = new Date(Date.now() + 7 * 3600 * 1000);
+  $("#rMonth").value = now.toISOString().slice(0, 7);
+  function download(url, btn) {
+    busy(btn, true);
+    fetch(url, {credentials:"same-origin"}).then(function (r) {
+      if (r.status === 401) { showLogin(); throw new Error("Sesi berakhir, silakan login lagi"); }
+      if (!r.ok) return r.json().then(function (d) { throw new Error(d.error || "Gagal mengunduh"); });
+      var name = ((r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "laporan.csv";
+      return r.blob().then(function (b) {
+        var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        toast("Laporan diunduh: " + name);
+      });
+    }).catch(function (ex) { toast(ex.message, true); }).then(function () { busy(btn, false); });
+  }
+  $("#exportOrdersBtn").addEventListener("click", function () {
+    var m = $("#rMonth").value; if (!m) { toast("Pilih bulan terlebih dahulu", true); return; }
+    download("/api/admin/export?type=orders&month=" + encodeURIComponent(m), this);
+  });
+  $("#exportMonthlyBtn").addEventListener("click", function () { download("/api/admin/export?type=monthly", this); });
+  $("#rMonth").addEventListener("change", function () { $("#exportOrdersBtn").lastChild.textContent = "Pesanan " + monthLabel(this.value); });
+  function monthLabel(v) { if (!v) return "bulan ini"; var p = v.split("-"); return new Date(Number(p[0]), Number(p[1]) - 1, 1).toLocaleDateString("id-ID", {month:"long",year:"numeric"}); }
+  $("#exportOrdersBtn").lastChild.textContent = "Pesanan " + monthLabel($("#rMonth").value);
   $("#refreshBtn").addEventListener("click", function () { loadOrders(); loadStats(); toast("Data diperbarui"); });
   document.addEventListener("change", function (e) {
     var sel = e.target.closest(".js-status"); if (!sel) return;

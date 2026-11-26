@@ -67,6 +67,8 @@ contoh ditampilkan dan pesanan disimpan ke `localStorage` (`akszyn_orders`).
 | POST | `/api/admin/products/<id>/delete` | nonaktifkan produk |
 | GET/POST | `/api/admin/settings` | nomor WA & metode pembayaran |
 | POST | `/api/admin/password` | `{old_password, new_password}` |
+| GET  | `/api/admin/export?type=orders&month=YYYY-MM` | unduh CSV pesanan satu bulan (WIB) + total & pendapatan |
+| GET  | `/api/admin/export?type=monthly` | unduh CSV ringkasan pesanan & pendapatan per bulan |
 
 Semua endpoint `/api/admin/*` tanpa cookie sesi valid → **HTTP 401**.
 Semua query SQLite memakai parameter terikat (`?`).
@@ -131,4 +133,6 @@ Gunakan HTTPS (reverse proxy Nginx/Caddy) di produksi agar cookie sesi bertanda 
 - [ ] Bila mengubah logo: edit `<symbol id="akz-mark">` di `index.html` & `admin.html`,
       `assets/*.svg`, lalu render ulang PNG (`python3 tools/make_logo_png.py`, butuh Pillow).
 - [ ] Integrasikan payment gateway (lihat di atas) dan jalankan di balik HTTPS.
-- [ ] Backup rutin `data/toko.db`.
+- [ ] Backup rutin `data/toko.db` (unduh juga laporan CSV bulanan dari Admin → Pesanan → Ekspor laporan).
+
+Catatan laporan: file CSV memakai pemisah `;` dan UTF-8 BOM agar langsung rapi di Excel berbahasa Indonesia. Pendapatan = pesanan berstatus dibayar/diproses/selesai.

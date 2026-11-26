@@ -26,7 +26,7 @@ async def app(scope, receive, send):
             break
     headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
     ip = headers.get("x-forwarded-for", "").split(",")[-1].strip() or (scope.get("client") or ["?"])[0]
-    status, out_headers, out = await asyncio.to_thread(handle, scope["method"], scope["path"], headers, body, ip)
+    status, out_headers, out = await asyncio.to_thread(handle, scope["method"], scope["path"] + ("?" + scope["query_string"].decode("latin-1") if scope["query_string"] else ""), headers, body, ip)
     await send({"type": "http.response.start", "status": status,
                 "headers": [(k.lower().encode(), v.encode()) for k, v in out_headers]})
     await send({"type": "http.response.body", "body": out})
