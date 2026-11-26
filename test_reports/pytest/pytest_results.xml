@@ -1,1 +1,249 @@
-<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="30" time="7.001" timestamp="2026-11-26T12:40:42.234146+00:00" hostname="agent-env-f901cba7-a7a9-4851-81c5-bcf7a99164f2"><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_json" time="0.161" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[GET-/admin/stats]" time="0.155" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[GET-/admin/orders]" time="0.129" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override0]" time="0.129" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[GET-/admin/products]" time="0.169" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override1]" time="0.144" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override2]" time="0.126" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[GET-/admin/settings]" time="0.122" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override3]" time="0.114" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/orders/status]" time="0.167" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override4]" time="0.109" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/products]" time="0.135" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override5]" time="0.136" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/products/1/delete]" time="0.116" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override6]" time="0.122" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/settings]" time="0.152" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override7]" time="0.166" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/password]" time="0.148" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override8]" time="0.131" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_wrong_password" time="0.178" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override9]" time="0.141" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_login_me_logout" time="0.476" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_valid_order" time="0.496" /><testcase classname="tests.test_akszyn_api.TestPublic" name="test_products" time="0.156" /><testcase classname="tests.test_akszyn_api.TestAdminOps" name="test_status_revenue_and_stock" time="1.140" /><testcase classname="tests.test_akszyn_api.TestPublic" name="test_settings_stats" time="0.246" /><testcase classname="tests.test_akszyn_api.TestPublic" name="test_unknown_endpoint" time="0.409" /><testcase classname="tests.test_akszyn_api.TestAdminOps" name="test_product_create_deactivate_activate" time="1.001" /><testcase classname="tests.test_akszyn_api.TestAdminOps" name="test_settings_roundtrip" time="0.551" /><testcase classname="tests.test_akszyn_api.TestAdminOps" name="test_password_change_and_restore" time="1.804" /></testsuite></testsuites>
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="10" failures="4" skipped="1" tests="66" time="9.465" timestamp="2026-11-26T13:00:59.164048+00:00" hostname="agent-env-f901cba7-a7a9-4851-81c5-bcf7a99164f2"><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[GET-/admin/stats]" time="0.177" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_json" time="0.154" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override0]" time="0.119" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[GET-/admin/orders]" time="0.126" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override1]" time="0.147" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[GET-/admin/products]" time="0.159" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override2]" time="0.140" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[GET-/admin/settings]" time="0.130" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override3]" time="0.126" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/orders/status]" time="0.123" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override4]" time="0.123" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/products]" time="0.147" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override5]" time="0.125" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/products/1/delete]" time="0.120" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override6]" time="0.126" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/settings]" time="0.135" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override7]" time="0.122" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_unauth_401[POST-/admin/password]" time="0.123" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override8]" time="0.135" /><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_wrong_password" time="0.179" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_invalid_fields[override9]" time="0.171"><failure message="AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 400&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_akszyn_api.TestOrder object at 0xf9f8f2329e50&gt;
+override = {'qty': True}
+
+    @pytest.mark.parametrize("override", [
+        {"qty": 50}, {"qty": 10**8}, {"qty": 150}, {"whatsapp": "123"}, {"product_id": 99999},
+        {"payment_method": "paypal"}, {"buyer_name": "A"}, {"target": ""}, {"qty": "abc"}, {"qty": True},
+    ])
+    def test_invalid_fields(self, override):
+        r = requests.post(f"{API}/order", json=valid_order(**override))
+&gt;       assert r.status_code == 400, r.text
+E       AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E       assert 429 == 400
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_api.py:73: AssertionError</failure></testcase><testcase classname="tests.test_akszyn_api.TestAdminAuth" name="test_login_me_logout" time="0.458" /><testcase classname="tests.test_akszyn_api.TestOrder" name="test_valid_order" time="0.503"><failure message="AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_akszyn_api.TestOrder object at 0xf9f8f232a590&gt;
+admin = &lt;requests.sessions.Session object at 0xf9f8f21e4390&gt;
+
+    def test_valid_order(self, admin):
+        r = requests.post(f"{API}/order", json=valid_order())
+&gt;       assert r.status_code == 200, r.text
+E       AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_api.py:78: AssertionError</failure></testcase><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_public_get" time="0.146" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_save_and_persist" time="0.793" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestQris" name="test_upload_get_delete" time="1.091" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_validation_400[body0]" time="0.241" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_validation_400[body1]" time="0.243" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestQris" name="test_reject_invalid[data:image/png;base64,aGVsbG8gbm90IGFuIGltYWdl]" time="0.146" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestQris" name="test_reject_invalid[data:text/plain;base64,aGVsbG8=]" time="0.072" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_validation_400[body2]" time="0.222" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestQris" name="test_reject_invalid[not a data url]" time="0.119" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestQris" name="test_reject_invalid[data:image/png;base64,]" time="0.118" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_validation_400[body3]" time="0.221" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestQris" name="test_reject_invalid[data:image/webp;base64,UklGRjEyMzRYWFhYZGF0YQ==]" time="0.078" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestQris" name="test_reject_over_2mb" time="0.320" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_validation_400[body4]" time="0.227" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_validation_400[body5]" time="0.200" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_validation_400[body6]" time="0.209" /><testcase classname="tests.test_akszyn_export.TestExportValidation" name="test_bad_month_400[type=orders&amp;month=2026-13]" time="0.308"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_export.TestExportValidation" name="test_bad_month_400[type=orders&amp;month=]" time="0.000"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_export.TestExportValidation" name="test_bad_month_400[type=orders]" time="0.000"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_export.TestExportValidation" name="test_bad_month_400[type=orders&amp;month=2026-1]" time="0.000"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_export.TestExportValidation" name="test_bad_month_400[type=orders&amp;month=abcd-ef]" time="0.000"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_export.TestExportValidation" name="test_bad_type_400" time="0.000"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_content_qris_revenue.TestAuthGuard" name="test_401[POST-/admin/content]" time="0.144" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestContent" name="test_validation_400[body7]" time="0.513" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestAuthGuard" name="test_401[POST-/admin/qris]" time="0.125" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestAuthGuard" name="test_401[POST-/admin/qris/delete]" time="0.119" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestAuthGuard" name="test_401[GET-/admin/revenue]" time="0.188" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestRevenue" name="test_shape[6]" time="0.275" /><testcase classname="tests.test_akszyn_api.TestAdminOps" name="test_status_revenue_and_stock" time="0.393"><failure message="assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_akszyn_api.TestAdminOps object at 0xfdb13d6d30d0&gt;
+admin = &lt;requests.sessions.Session object at 0xfdb13d521d90&gt;
+
+    def test_status_revenue_and_stock(self, admin):
+        r = requests.post(f"{API}/order", json=valid_order(product_id=6, qty=1, payment_method="qris"))
+&gt;       assert r.status_code == 200
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_api.py:122: AssertionError</failure></testcase><testcase classname="tests.test_akszyn_content_qris_revenue.TestRevenue" name="test_shape[12]" time="0.073" /><testcase classname="tests.test_akszyn_content_qris_revenue.TestRevenue" name="test_bad_param" time="0.198" /><testcase classname="tests.test_akszyn_api.TestAdminOps" name="test_product_create_deactivate_activate" time="0.636"><failure message="AssertionError: assert 429 == 400&#10; +  where 429 = &lt;Response [429]&gt;.status_code&#10; +    where &lt;Response [429]&gt; = &lt;function post at 0xfdb13d6bf2e0&gt;('https://akszyn-grow--8shb9dvf.preview.emergentagent.com/api/order', json={'product_id': 12, 'qty': 1, 'buyer_name': 'TEST_Buyer', 'whatsapp': '081200000001', ...})&#10; +      where &lt;function post at 0xfdb13d6bf2e0&gt; = requests.post&#10;[+1 more line; full report in element text]">self = &lt;test_akszyn_api.TestAdminOps object at 0xfdb13d6d3490&gt;
+admin = &lt;requests.sessions.Session object at 0xfdb13d521d90&gt;
+
+    def test_product_create_deactivate_activate(self, admin):
+        payload = {"name": "TEST_Produk API", "platform": "lainnya", "kind": "lainnya", "description": "t",
+                   "price": 1234, "price_per": 1, "unit": "pcs", "min_qty": 1, "max_qty": 5, "step": 1, "stock": 5}
+        r = admin.post(f"{API}/admin/products", json=payload)
+        assert r.status_code == 200, r.text
+        p = r.json()
+        pid = p["id"]
+        assert p["name"] == "TEST_Produk API" and p["active"] is True
+        assert any(x["id"] == pid for x in requests.get(f"{API}/products").json())
+        # edit
+        r = admin.post(f"{API}/admin/products", json={**payload, "id": pid, "price": 2000})
+        assert r.json()["price"] == 2000
+        # deactivate
+        assert admin.post(f"{API}/admin/products/{pid}/delete", json={}).status_code == 200
+        assert not any(x["id"] == pid for x in requests.get(f"{API}/products").json())
+&gt;       assert requests.post(f"{API}/order", json=valid_order(product_id=pid, qty=1)).status_code == 400
+E       AssertionError: assert 429 == 400
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+E        +    where &lt;Response [429]&gt; = &lt;function post at 0xfdb13d6bf2e0&gt;('https://akszyn-grow--8shb9dvf.preview.emergentagent.com/api/order', json={'product_id': 12, 'qty': 1, 'buyer_name': 'TEST_Buyer', 'whatsapp': '081200000001', ...})
+E        +      where &lt;function post at 0xfdb13d6bf2e0&gt; = requests.post
+E        +      and   {'product_id': 12, 'qty': 1, 'buyer_name': 'TEST_Buyer', 'whatsapp': '081200000001', ...} = valid_order(product_id=12, qty=1)
+
+tests/test_akszyn_api.py:152: AssertionError</failure></testcase><testcase classname="tests.test_akszyn_content_qris_revenue.TestRevenue" name="test_paid_order_updates_current_month" time="0.202"><skipped type="pytest.skip" message="order rate limit">/app/backend/tests/test_akszyn_content_qris_revenue.py:142: order rate limit</skipped></testcase><testcase classname="tests.test_akszyn_api.TestPublic" name="test_products" time="0.147" /><testcase classname="tests.test_akszyn_api.TestPublic" name="test_settings_stats" time="0.271" /><testcase classname="tests.test_akszyn_api.TestAdminOps" name="test_settings_roundtrip" time="0.596" /><testcase classname="tests.test_akszyn_api.TestPublic" name="test_unknown_endpoint" time="0.128" /><testcase classname="tests.test_akszyn_export.TestExportOrders" name="test_orders_csv" time="0.310"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_export.TestExportOrders" name="test_formula_injection_escaped" time="0.000"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_export.TestExportOrders" name="test_other_month_excludes" time="0.000"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_export.TestExportMonthly" name="test_monthly_and_revenue_update" time="0.000"><error message="failed on setup with &quot;AssertionError: {&quot;error&quot;: &quot;Terlalu banyak pesanan dari perangkat ini, coba lagi nanti&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">@pytest.fixture(scope="module")
+    def admin():
+        s = requests.Session()
+        r = s.post(f"{API}/login", json=ADMIN)
+        if r.status_code != 200:
+            pytest.skip(f"login failed {r.status_code}")
+        # create TEST orders (one with formula-injection payloads)
+        for key, body in {
+            "plain": {"product_id": 1, "qty": 1000, "buyer_name": "TEST_Export", "whatsapp": "081200000077",
+                      "target": "test_target", "note": "TEST note; with semicolon", "payment_method": "dana"},
+            "inject": {"product_id": 1, "qty": 1000, "buyer_name": "=HYPERLINK(\"x\")", "whatsapp": "081200000078",
+                       "target": "@evil", "note": "+cmd|calc", "payment_method": "qris"},
+        }.items():
+            o = requests.post(f"{API}/order", json=body)
+&gt;           assert o.status_code == 200, o.text
+E           AssertionError: {"error": "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti"}
+E           assert 429 == 200
+E            +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_akszyn_export.py:46: AssertionError</error></testcase><testcase classname="tests.test_akszyn_api.TestAdminOps" name="test_password_change_and_restore" time="2.219" /><testcase classname="tests.test_akszyn_export.TestExportAuth" name="test_no_cookie_401" time="0.130" /></testsuite></testsuites>

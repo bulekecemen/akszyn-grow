@@ -18,8 +18,9 @@ Website penjualan layanan digital "Akszyn Store" (followers, likes, views, akun 
 - Catalog with category filters, order modal, payment instructions view, sample QRIS, WA links
 - Admin: stats, order search/filter/status, product inline edit/edit modal/add/deactivate/activate, payment methods & WA settings, change password
 - Export laporan CSV (pesanan per bulan WIB + ringkasan pendapatan per bulan), anti formula-injection
+- Upload QRIS resmi (disk data/uploads, tampil di modal pembayaran), Testimoni & FAQ dikelola dari admin, grafik pendapatan per bulan (6/12 bulan) di dashboard
 - Tested: backend 100%, frontend all flows pass (iteration_1)
 
 ## Backlog
-- P1: real payment gateway (Midtrans/Xendit), upload QRIS image from admin
-- P2: editable testimonials/FAQ from admin, order tracking page for buyers
+- P1: real payment gateway (Midtrans/Xendit)
+- P2: order tracking page for buyers
