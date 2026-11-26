@@ -1,0 +1,48 @@
+{
+  "summary": "Tested backend and frontend for iteration 3 (Promo codes, new-order notifications, Top products) and the previously untested iteration 2 features (QRIS upload, Testimoni/FAQ editor, revenue chart, CSV export). New pytest file has 15 cases and all pass. The regression suites also pass: content/qris/revenue 25/25, export 11/11 after updating the 15-column assertion, api 27/30 (the 3 failures are 429s from the new /api/order rate limiter and pass when run alone after a backend restart). Playwright UI checks of every requested flow pass on desktop. Found a few minor backend logic gaps and 2 mobile/design issues.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "expire_unpaid() (app.py L214-218)", "issue": "When an unpaid order with a promo auto-expires to 'batal' after 24h, promos.used is not decremented. Stock is restored but the promo quota is not, so quota-limited codes leak usage. Fix: if o['promo_code'], run UPDATE promos SET used=MAX(used-1,0) WHERE code=? (also SELECT promo_code in the query)."},
+      {"endpoint": "POST /api/admin/orders/status (batal -> active)", "issue": "Moving a cancelled promo order back to an active status increments used without checking quota, expiry or active, so used can exceed quota. Low impact (admin action)."},
+      {"endpoint": "GET /api/admin/notify + admin.html poll()", "issue": "Edge case: on a store with 0 orders, latest_id=0, so lastId=0 and every later poll sends after=0. The server returns new=[] when after is 0 (`if after else []`), so the first order(s) never trigger a notification until a reload. Fix: have the frontend treat lastId===null as the init state and let the server return rows when after>=0 once initialised (e.g. use after=-1 for init, or a separate `init` flag)."},
+      {"endpoint": "GET /api/admin/top-products", "issue": "share % is computed over the top-10 rows only, not total paid revenue for the period, so it is inflated when there are more than 10 products. Minor."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Notification panel (admin.html) @390px", "issue": "notif-panel (360px wide, right-aligned to the bell) overflows the left edge of the viewport (bbox x=-88). The 'Pesanan baru' title, empty text and checkbox labels are clipped. Use right:-Npx / max-width:calc(100vw - 24px) or position it fixed on mobile.", "selector": "[data-testid='notif-panel']", "priority": "MEDIUM"},
+      {"component": "Top products empty state", "issue": "The empty-state <li> has grid-template-columns:1fr, so the text nodes and <b>Dibayar</b> become separate grid items and render on 3 lines ('...Ubah status pesanan ke' / 'Dibayar' / 'agar masuk hitungan.'). Wrap the message in a single <span> or <div>.", "selector": "[data-testid='top-products-list'] li.muted", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin tabs @390px", "issues": ["The active tab 'Kode Promo' shrinks to icon-only (label clipped) in the horizontally scrolling tab bar, and 'Testimoni & FAQ' wraps onto 2 lines. Add white-space:nowrap and flex-shrink:0 to .tab."]},
+      {"screen": "Revenue chart", "issues": ["Y-axis tick labels are odd values ('13 rb', '38 rb') because quarters of the nice max (50rb) get rounded. Use a niceMax divisible by 4 or show 1 decimal.", "'vs bulan lalu +100%' is shown when last month was Rp0. Show '—' or 'baru' instead."]},
+      {"screen": "Admin export / promo modal", "issues": ["The report month input and promo expiry date use native browser month/date pickers (acceptable for vanilla HTML, inconsistent styling)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_akszyn_promo_notify_top.py", "/app/backend/tests/test_akszyn_export.py", "/app/backend/tests/test_akszyn_content_qris_revenue.py", "/app/backend/tests/test_akszyn_api.py", "/app/test_reports/pytest/pytest_promo.xml"],
+  "action_items": [
+    "Decrement promos.used in expire_unpaid() for auto-expired promo orders",
+    "Fix notify init edge case when the store has 0 orders (after=0 always returns empty)",
+    "Fix notif-panel overflowing the left viewport edge on mobile (<=420px)",
+    "Fix top-products empty-state text layout (wrap the text in one element)",
+    "Optional: tab labels nowrap on mobile; chart y-axis tick rounding; '+100%' when the previous month was 0; quota check when un-cancelling a promo order",
+    "Update test_akszyn_api.py so its >10 /api/order calls don't hit the new 10/10min limiter (e.g. fewer invalid-field order cases, or accept 429), or always run it right after a backend restart"
+  ],
+  "critical_code_review_comments": [
+    "app.py is 849 lines and admin.html 972 / index.html 906 lines (>700). Consider splitting the JS/CSS into /assets files.",
+    "Promo is applied inside the same locked DB transaction as the order insert. A later ApiError rolls back the used++, which is good: no quota race.",
+    "server.py now uses the last X-Forwarded-For hop for rate limiting (fixes the earlier spoofing concern). Verified: test traffic cannot bypass the order limiter.",
+    "The in-memory rate-limit dicts (_order_attempts/_promo_attempts/_login_attempts) are never pruned for idle IPs, a slow memory growth. Minor.",
+    "QRIS upload validates magic bytes and size and stores the file outside the static route (data/ is blocked in serve_static). Good."
+  ],
+  "updated_files": ["/app/backend/tests/test_akszyn_promo_notify_top.py (new)", "/app/backend/tests/test_akszyn_export.py (header now 15 columns, Total index 14)"],
+  "success_rate": {"backend": "100% of feature tests (15/15 new, 36/36 regression content/export). Legacy api 27/30 due only to test rate-limit collisions", "frontend": "95% (all flows work; 1 medium mobile overflow, 1 low layout bug)"},
+  "seed_data_creation": "No seed or reset scripts run. Created and then cleaned up: TEST_ promo codes (TEST_EXP/OFF/QTA/FIX/CRUD/UIPCT/UIFIX) all deleted. Every TEST_ order is set to 'batal' (stocks restored to 1000000/1000000/999500/1000000/25/40). HEMAT10 used is back to 0. Testimonials/FAQ restored to the original 3 + 4. QRIS image deleted (qris_image=''). Admin password still admin123. The AKSAN order (id 2) was untouched (still menunggu_pembayaran, updated_at unchanged). DB backup before testing: /tmp/toko_backup_iter2.db",
+  "test_credentials": "admin / admin123 (from /app/memory/test_credentials.md), verified",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run each test file with `-n 0` and restart the backend before each file (sudo supervisorctl restart backend) to reset the order limiter (10 orders/10min per IP). test_akszyn_promo_notify_top.py creates 4 orders and cancels them in the module teardown. Admin login UI: wait ~1s after admin-login-view is visible before filling, otherwise showLogin() refocus makes the password land in the username field. The nav 'Pesan Sekarang' is an anchor to #layanan; open the order modal with buy-btn-<id>. Notification popup appears within ~15s (poll interval). Playwright dialog handler must be async (no asyncio import available).",
+  "rca of the issue": "Notif panel overflow: absolutely positioned 360px panel anchored right:0 to the bell, which sits ~270px from the left edge on 390px screens, so the panel extends 88px off-screen. Top-products empty state: an li with display:grid turns the anonymous text runs and <b> into separate grid rows. Promo leak: expire_unpaid duplicates the cancel logic from h_admin_order_status but omits the promo decrement. Notify edge case: the server uses after=0 as the 'init' sentinel, which collides with the legitimate latest_id=0."
+}

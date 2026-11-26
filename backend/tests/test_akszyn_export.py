@@ -83,19 +83,19 @@ class TestExportOrders:
         assert f'filename="akszyn-pesanan-{MONTH}.csv"' in r.headers["content-disposition"]
         assert r.headers["content-disposition"].startswith("attachment")
         rows = parse(r)
-        assert rows[0][0] == "No. Transaksi" and len(rows[0]) == 12
+        assert rows[0][0] == "No. Transaksi" and len(rows[0]) == 15 and rows[0][11:14] == ["Subtotal (Rp)", "Diskon (Rp)", "Kode Promo"]
         codes = [x[0] for x in rows[1:] if x]
         assert CREATED["plain"] in codes and CREATED["inject"] in codes
         data = [x for x in rows[1:] if x and x[0].startswith("AKZ-")]
         assert all(x[1].startswith(MONTH) for x in data)
         footer = {x[0]: x[1] for x in rows if len(x) == 2}
         assert int(footer["Jumlah pesanan"]) == len(data)
-        assert int(footer["Total nilai pesanan (Rp)"]) == sum(int(x[11]) for x in data)
-        paid = sum(int(x[11]) for x in data if x[10] in ("Dibayar", "Diproses", "Selesai"))
+        assert int(footer["Total nilai pesanan (Rp)"]) == sum(int(x[14]) for x in data)
+        paid = sum(int(x[14]) for x in data if x[10] in ("Dibayar", "Diproses", "Selesai"))
         assert int(footer["Pendapatan (dibayar/diproses/selesai) (Rp)"]) == paid
         plain = next(x for x in data if x[0] == CREATED["plain"])
         assert plain[3] == "6281200000077" and plain[8] == "TEST note; with semicolon"
-        assert plain[9] == "DANA" and plain[10] == "Menunggu pembayaran" and plain[11] == "15000"
+        assert plain[9] == "DANA" and plain[10] == "Menunggu pembayaran" and plain[11] == "15000" and plain[14] == "15000"
 
     def test_formula_injection_escaped(self, admin):
         rows = parse(admin.get(f"{API}/admin/export?type=orders&month={MONTH}"))

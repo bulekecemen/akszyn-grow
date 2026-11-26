@@ -213,8 +213,10 @@ def h_public_stats(c, req):
 
 def expire_unpaid(c):
     cutoff = datetime.fromtimestamp(time.time() - UNPAID_TTL, timezone.utc).isoformat(timespec="seconds")
-    for o in c.execute("SELECT id,qty,product_id FROM orders WHERE status='menunggu_pembayaran' AND created_at<?", (cutoff,)).fetchall():
+    for o in c.execute("SELECT id,qty,product_id,promo_code FROM orders WHERE status='menunggu_pembayaran' AND created_at<?", (cutoff,)).fetchall():
         c.execute("UPDATE products SET stock=stock+? WHERE id=?", (o["qty"], o["product_id"]))
+        if o["promo_code"]:
+            c.execute("UPDATE promos SET used=MAX(used-1,0) WHERE code=?", (o["promo_code"],))
         c.execute("UPDATE orders SET status='batal', updated_at=? WHERE id=?", (now_iso(), o["id"]))
 
 
@@ -405,8 +407,8 @@ def h_admin_notify(c, req):
     except ValueError:
         raise ApiError(400, "Parameter after harus angka")
     latest = c.execute("SELECT COALESCE(MAX(id),0) FROM orders").fetchone()[0]
-    rows = c.execute("SELECT id,code,buyer_name,product_name,qty,unit,total,created_at FROM orders WHERE id>? ORDER BY id DESC LIMIT 20",
-                     (after,)).fetchall() if after else []
+    rows = [] if req["query"].get("init") else c.execute(
+        "SELECT id,code,buyer_name,product_name,qty,unit,total,created_at FROM orders WHERE id>? ORDER BY id DESC LIMIT 20", (after,)).fetchall()
     return {"latest_id": latest, "new": [{k: r[k] for k in r.keys()} for r in rows]}
 
 
@@ -422,9 +424,10 @@ def h_admin_top_products(c, req):
     if days:
         sql += " AND o.created_at>=?"
         args.append(datetime.fromtimestamp(time.time() - days * 86400, timezone.utc).isoformat(timespec="seconds"))
+    total_sql = "SELECT COALESCE(SUM(total),0) FROM orders o" + sql[sql.index(" WHERE"):]
+    total = c.execute(total_sql, args).fetchone()[0] or 1
     sql += " GROUP BY o.product_id ORDER BY revenue DESC, orders DESC LIMIT 10"
     rows = [{k: r[k] for k in r.keys()} for r in c.execute(sql, args)]
-    total = sum(r["revenue"] for r in rows) or 1
     for r in rows:
         r["share"] = round(r["revenue"] * 100 / total, 1)
         r["active"] = bool(r["active"])
@@ -456,6 +459,10 @@ def h_admin_order_status(c, req):
     o = c.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
     if not o:
         raise ApiError(404, "Pesanan tidak ditemukan")
+    if o["promo_code"] and o["status"] == "batal" and status != "batal":
+        pr = c.execute("SELECT quota,used FROM promos WHERE code=?", (o["promo_code"],)).fetchone()
+        if pr and pr["quota"] and pr["used"] >= pr["quota"]:
+            raise ApiError(400, f"Kuota kode promo {o['promo_code']} sudah habis, pesanan tidak bisa diaktifkan lagi")
     if o["promo_code"] and (status == "batal") != (o["status"] == "batal"):
         c.execute("UPDATE promos SET used=MAX(used+?,0) WHERE code=?", (-1 if status == "batal" else 1, o["promo_code"]))
     if status == "batal" and o["status"] != "batal":

@@ -73,7 +73,7 @@ select.inp option{background:#141831}
 .who{color:var(--muted);font-size:13px;margin-right:4px}
 .main{max-width:1240px;margin:0 auto;padding:26px 20px 60px}
 .tabs{display:flex;gap:6px;margin-bottom:24px;padding:5px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line);width:max-content;max-width:100%;overflow-x:auto}
-.tab{padding:9px 18px;border-radius:999px;border:0;background:transparent;color:var(--muted);font-weight:700;font-size:14px;cursor:pointer;display:inline-flex;gap:7px;align-items:center;transition:color .25s,background-color .25s}
+.tab{flex-shrink:0;white-space:nowrap;padding:9px 18px;border-radius:999px;border:0;background:transparent;color:var(--muted);font-weight:700;font-size:14px;cursor:pointer;display:inline-flex;gap:7px;align-items:center;transition:color .25s,background-color .25s}
 .tab:hover{color:var(--text)}
 .tab.on{background:rgba(124,92,252,.22);color:var(--text)}
 .view{animation:up .45s var(--ease)}
@@ -200,6 +200,7 @@ tr.fresh{animation:fresh 2.4s ease}
 .promos{min-width:900px}
 @media (max-width:1023px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.dash{grid-template-columns:1fr}}
 @media (max-width:640px){.chart{height:220px}.chart text.xl{display:none}}
+@media (max-width:480px){.bell-wrap{position:static}.notif-panel{position:fixed;left:14px;right:14px;top:62px;width:auto}}
 @media (max-width:480px){
   .brand .wordmark,.who,.top-act .txt{display:none}
   .top-in{padding:10px 14px}.main{padding:18px 14px 50px}
@@ -705,11 +706,11 @@ tr.fresh{animation:fresh 2.4s ease}
   var chartRange = 12;
   var MONTHS = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
   function mLabel(k, full) { var p = k.split("-"); return full ? new Date(+p[0], +p[1] - 1, 1).toLocaleDateString("id-ID", {month:"long",year:"numeric"}) : MONTHS[+p[1] - 1] + " " + p[0].slice(2); }
-  function short(n) { return n >= 1e6 ? (n / 1e6).toLocaleString("id-ID", {maximumFractionDigits:1}) + " jt" : n >= 1e3 ? Math.round(n / 1e3) + " rb" : String(n); }
-  function niceMax(v) { if (v <= 0) return 100000; var p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+  function short(n) { var o = {maximumFractionDigits:1}; return n >= 1e6 ? (n / 1e6).toLocaleString("id-ID", o) + " jt" : n >= 1e3 ? (n / 1e3).toLocaleString("id-ID", o) + " rb" : String(n); }
+  function niceMax(v) { if (v <= 0) return 100000; var s = v / 4, p = Math.pow(10, Math.floor(Math.log10(s))), f = s / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p * 4; }
   function loadChart() { return api("/api/admin/revenue?months=" + chartRange).then(function (d) { state.revenue = d; renderChart(); }).catch(function () {}); }
   function renderChart() {
-    var d = state.revenue || [], W = 1000, H = 260, L = 56, B = 28, T = 10, n = d.length;
+    var d = state.revenue || [], W = Math.max(320, $("#chart").clientWidth || 1000), H = $("#chart").clientHeight || 260, L = 56, B = 28, T = 10, n = d.length;
     var max = niceMax(Math.max.apply(null, d.map(function (x) { return x.revenue; }).concat([0])));
     var cw = (W - L) / n, bw = Math.min(46, cw * .56), svg = "";
     for (var i = 0; i <= 4; i++) { var y = T + (H - T - B) * i / 4; svg += '<line class="gl" x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '"/><text x="' + (L - 10) + '" y="' + (y + 4) + '" text-anchor="end">' + short(max * (4 - i) / 4) + "</text>"; }
@@ -724,8 +725,9 @@ tr.fresh{animation:fresh 2.4s ease}
       '<linearGradient id="barGrad2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#22D3EE"/><stop offset="1" stop-color="#7C5CFC" stop-opacity=".5"/></linearGradient></defs>' + svg + "</svg>";
     var total = d.reduce(function (s, m) { return s + m.revenue; }, 0), cur = n ? d[n - 1].revenue : 0, prev = n > 1 ? d[n - 2].revenue : 0;
     $("#cTotal").textContent = rupiah(total); $("#cThis").textContent = rupiah(cur);
-    var delta = prev ? Math.round((cur - prev) / prev * 100) : (cur ? 100 : 0), el = $("#cDelta");
-    el.textContent = (delta > 0 ? "+" : "") + delta + "%"; el.style.color = delta > 0 ? "var(--green)" : delta < 0 ? "var(--pink)" : "var(--text)";
+    var delta = prev ? Math.round((cur - prev) / prev * 100) : 0, el = $("#cDelta");
+    el.textContent = prev ? (delta > 0 ? "+" : "") + delta + "%" : cur ? "Baru" : "—";
+    el.style.color = (prev ? delta > 0 : cur > 0) ? "var(--green)" : delta < 0 ? "var(--pink)" : "var(--text)";
   }
   $("#chart").addEventListener("mousemove", function (e) {
     var t = e.target.closest("[data-i]"), tip = $("#cTip"); if (!t) { tip.classList.remove("show"); return; }
@@ -733,6 +735,7 @@ tr.fresh{animation:fresh 2.4s ease}
     tip.innerHTML = mLabel(m.month, true) + "<b>" + rupiah(m.revenue) + "</b>" + m.paid_orders + " dibayar · " + m.orders + " pesanan";
     tip.style.left = (e.clientX - box.left) + "px"; tip.style.top = (e.clientY - box.top - 8) + "px"; tip.classList.add("show");
   });
+  var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (state.revenue) renderChart(); }, 200); });
   $("#chart").addEventListener("mouseleave", function () { $("#cTip").classList.remove("show"); });
   $$(".seg button").forEach(function (b) { b.addEventListener("click", function () {
     $$(".seg button").forEach(function (x) { x.classList.toggle("on", x === b); }); chartRange = +b.dataset.range; loadChart();
@@ -827,7 +830,7 @@ tr.fresh{animation:fresh 2.4s ease}
           '<div class="tp-meta">' + fmt(r.orders) + " pesanan · " + fmt(r.qty) + " " + esc(r.unit) + (r.active === false ? " · nonaktif" : "") + "</div>" +
           '<div class="tp-bar"><i style="width:' + Math.max(4, r.revenue * 100 / max) + '%;animation-delay:' + (i * 60 + 150) + 'ms"></i></div></div>' +
           '<div class="tp-rev">' + rupiah(r.revenue) + "<small>" + r.share + "% omzet</small></div></li>";
-      }).join("") : '<li style="grid-template-columns:1fr" class="muted">Belum ada pesanan dibayar pada periode ini. Ubah status pesanan ke <b>Dibayar</b> agar masuk hitungan.</li>';
+      }).join("") : '<li style="grid-template-columns:1fr" class="muted"><span>Belum ada pesanan dibayar pada periode ini. Ubah status pesanan ke <b>Dibayar</b> agar masuk hitungan.</span></li>';
     }).catch(function () {});
   }
   $("#topRange").addEventListener("change", loadTop);
@@ -920,7 +923,7 @@ tr.fresh{animation:fresh 2.4s ease}
   }
   function showOrdersTab() { var t = $('.tab[data-tab="orders"]'); if (t) t.click(); $("#v-orders").scrollIntoView({behavior:"smooth", block:"start"}); }
   function poll() {
-    api("/api/admin/notify?after=" + (lastId || 0)).then(function (d) {
+    api("/api/admin/notify?" + (lastId === null ? "init=1" : "after=" + lastId)).then(function (d) {
       if (lastId === null) { lastId = d.latest_id; return; }
       if (!d.new.length) return;
       lastId = d.latest_id;
