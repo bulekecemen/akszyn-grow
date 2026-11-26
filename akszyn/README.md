@@ -1,0 +1,134 @@
+# Akszyn Store
+
+Website penjualan layanan digital (followers, likes, views, akun siap pakai) dengan
+frontend HTML + CSS + JavaScript vanilla dan backend Python murni (modul standar
+`http.server` + `sqlite3`). Tanpa framework, tanpa build tool, tanpa `pip install`.
+
+```
+akszyn/
+├── index.html            katalog publik
+├── admin.html            panel pemilik
+├── app.py                backend + server statis
+├── README.md
+├── assets/
+│   ├── logo-mark.svg     mark logo (transparan)
+│   ├── logo-mark.png     mark logo PNG 512px
+│   ├── favicon.svg       mark di atas tile gelap (varian latar gelap)
+│   ├── favicon.png       favicon PNG 256px
+│   └── apple-touch-icon.png
+├── tools/make_logo_png.py  (opsional) render ulang PNG logo, butuh Pillow
+└── data/toko.db          dibuat otomatis saat pertama kali jalan
+```
+
+## Cara menjalankan
+
+```bash
+python3 app.py            # port 8000
+python3 app.py 9000       # atau port lain (bisa juga PORT=9000 python3 app.py)
+```
+
+- Katalog: http://localhost:8000/
+- Admin:   http://localhost:8000/admin
+
+Database `data/toko.db` beserta 6 produk contoh, pengaturan pembayaran, dan akun admin
+dibuat otomatis. Hapus file tersebut untuk reset ke data awal.
+
+`index.html` juga bisa dibuka langsung tanpa server (file://). Pada mode ini produk
+contoh ditampilkan dan pesanan disimpan ke `localStorage` (`akszyn_orders`).
+
+## Akun admin bawaan
+
+| Username | Password  |
+|----------|-----------|
+| admin    | admin123  |
+
+> **PERINGATAN:** segera ganti password sebelum produksi lewat
+> **Admin → Pengaturan → Ganti password admin**. Password disimpan sebagai hash
+> PBKDF2-HMAC-SHA256 (200.000 iterasi, salt acak). Sesi memakai token acak di cookie
+> `HttpOnly; SameSite=Lax` (otomatis `Secure` di balik HTTPS), berlaku 12 jam.
+> Login dibatasi 8 percobaan gagal / 5 menit per IP.
+
+## Daftar endpoint (JSON)
+
+| Metode | Path | Keterangan |
+|---|---|---|
+| GET  | `/api/products` | daftar produk aktif |
+| GET  | `/api/settings` | nomor WA CS + metode pembayaran |
+| GET  | `/api/stats` | statistik hero (layanan, pelanggan, pesanan selesai) |
+| POST | `/api/order` | buat pesanan, status awal `menunggu_pembayaran`; body invalid → 400 |
+| POST | `/api/login` | `{username, password}` → set cookie sesi |
+| POST | `/api/logout` | hapus sesi |
+| GET  | `/api/me` | info admin yang login (401 bila belum) |
+| GET  | `/api/admin/stats` | total pesanan, pendapatan, produk aktif, pesanan menunggu |
+| GET  | `/api/admin/orders` | daftar pesanan (500 terbaru) |
+| POST | `/api/admin/orders/status` | `{id, status}` — status: `menunggu_pembayaran`, `dibayar`, `diproses`, `selesai`, `batal` |
+| GET  | `/api/admin/products` | semua produk (termasuk nonaktif) |
+| POST | `/api/admin/products` | tambah (tanpa `id`) atau ubah (dengan `id`) produk |
+| POST | `/api/admin/products/<id>/delete` | nonaktifkan produk |
+| GET/POST | `/api/admin/settings` | nomor WA & metode pembayaran |
+| POST | `/api/admin/password` | `{old_password, new_password}` |
+
+Semua endpoint `/api/admin/*` tanpa cookie sesi valid → **HTTP 401**.
+Semua query SQLite memakai parameter terikat (`?`).
+
+Contoh body `POST /api/order`:
+
+```json
+{"product_id":1,"qty":1000,"buyer_name":"Budi","whatsapp":"081234567890",
+ "target":"@budi.store","note":"","payment_method":"dana"}
+```
+
+Total = `harga × qty / price_per` (misal Rp15.000 per 1.000 followers). Stok berkurang
+saat pesanan dibuat dan dikembalikan bila status diubah ke `batal`.
+
+## Pembayaran
+
+Mode bawaan: **pembayaran manual**. Setelah pesanan dibuat, pembeli melihat nomor
+transaksi, total, nomor tujuan (QRIS / DANA / OVO / GoPay / Bank), instruksi, dan tombol
+konfirmasi WhatsApp berisi pesan otomatis. Pemilik memeriksa mutasi lalu mengubah status
+ke `dibayar` → `diproses` → `selesai` di panel admin. Nomor rekening/e-wallet adalah data
+contoh dan dapat diubah di **Admin → Pengaturan**. Gambar QR pada QRIS adalah contoh —
+ganti fungsi `qrisSvg()` di `index.html` dengan `<img src="assets/qris.png">` berisi QRIS
+statis resmi tokomu.
+
+### Integrasi payment gateway untuk produksi
+
+Pola umum (berlaku untuk ketiganya):
+1. Di `h_order` (app.py), setelah pesanan disimpan, panggil API gateway dengan
+   `urllib.request` (modul standar) memakai server key dari environment variable
+   (`os.environ["MIDTRANS_SERVER_KEY"]`, dsb.) — **jangan** simpan key di HTML.
+2. Kembalikan URL/token pembayaran ke frontend dan arahkan pembeli ke sana
+   (ganti isi `showPayment()` di `index.html`).
+3. Tambahkan endpoint webhook, misal `POST /api/payment/webhook`, verifikasi tanda
+   tangan, lalu ubah status pesanan menjadi `dibayar` secara otomatis.
+
+- **Midtrans (Snap)** — `POST https://app.sandbox.midtrans.com/snap/v1/transactions`
+  dengan Basic Auth `server_key:`; body `transaction_details.order_id` = kode pesanan,
+  `gross_amount` = total. Respons `redirect_url`. Notifikasi: verifikasi
+  `signature_key = SHA512(order_id + status_code + gross_amount + server_key)`.
+  Dokumentasi: https://docs.midtrans.com
+- **Xendit (Invoice / QRIS)** — `POST https://api.xendit.co/v2/invoices` dengan Basic
+  Auth `secret_key:`; body `external_id`, `amount`, `payer_email` (opsional). Respons
+  `invoice_url`. Webhook: cocokkan header `x-callback-token` dengan token dashboard.
+  Dokumentasi: https://docs.xendit.co
+- **Stripe (Checkout)** — `POST https://api.stripe.com/v1/checkout/sessions`
+  (form-encoded, Bearer `sk_...`), `mode=payment`, `line_items`, `success_url`,
+  `cancel_url`, `metadata[order_code]`. Respons `url`. Webhook: verifikasi header
+  `Stripe-Signature` (HMAC-SHA256 dari `timestamp.payload` dengan signing secret).
+  Catatan: Stripe memakai IDR dalam satuan terkecil dan dukungan metode lokal terbatas.
+  Dokumentasi: https://stripe.com/docs/payments/checkout
+
+Gunakan HTTPS (reverse proxy Nginx/Caddy) di produksi agar cookie sesi bertanda `Secure`.
+
+## Checklist kustomisasi
+
+- [ ] Ganti password `admin123` (Admin → Pengaturan).
+- [ ] Ganti nomor WA CS `6281234567890` (Admin → Pengaturan) — dipakai tombol CS mengambang dan konfirmasi pesanan.
+- [ ] Ganti nomor rekening / e-wallet dan pasang gambar QRIS resmi.
+- [ ] Sesuaikan harga, stok, minimal pesan, dan produk (Admin → Produk → Simpan / Edit / Tambah Produk).
+- [ ] Ganti testimoni contoh, teks FAQ, email, dan jam operasional di `index.html`.
+- [ ] Sesuaikan angka dasar statistik hero di `h_public_stats` (app.py).
+- [ ] Bila mengubah logo: edit `<symbol id="akz-mark">` di `index.html` & `admin.html`,
+      `assets/*.svg`, lalu render ulang PNG (`python3 tools/make_logo_png.py`, butuh Pillow).
+- [ ] Integrasikan payment gateway (lihat di atas) dan jalankan di balik HTTPS.
+- [ ] Backup rutin `data/toko.db`.

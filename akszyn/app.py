@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+"""Akszyn Store backend - hanya modul standar Python (http.server + sqlite3)."""
+import hashlib
+import hmac
+import json
+import mimetypes
+import os
+import re
+import secrets
+import sqlite3
+import sys
+import threading
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+DB_PATH = DATA_DIR / "toko.db"
+PBKDF2_ITER = 200_000
+SESSION_TTL = 60 * 60 * 12
+STATUSES = ["menunggu_pembayaran", "dibayar", "diproses", "selesai", "batal"]
+STATIC_ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html"}
+_db_lock = threading.Lock()
+_login_attempts = {}
+
+DEFAULT_PRODUCTS = [
+    ("Followers Instagram", "instagram", "followers", "Followers aktif bertahap, aman untuk akun bisnis & personal.", 15000, 1000, "followers", 100, 50000, 100, 1000000),
+    ("Likes Instagram", "instagram", "likes", "Likes instan untuk postingan & reels, proses mulai 5 menit.", 8000, 1000, "likes", 100, 50000, 100, 1000000),
+    ("Views YouTube", "youtube", "views", "Views berkualitas retensi tinggi untuk video YouTube.", 20000, 1000, "views", 500, 100000, 500, 1000000),
+    ("Followers TikTok", "tiktok", "followers", "Followers TikTok real-look, garansi isi ulang 30 hari.", 18000, 1000, "followers", 100, 50000, 100, 1000000),
+    ("Akun Siap Pakai Instagram", "instagram", "account", "Akun IG umur 1+ tahun, sudah ada followers & postingan.", 75000, 1, "akun", 1, 20, 1, 25),
+    ("Akun Premium", "premium", "premium", "Akun premium streaming & produktivitas, garansi selama masa aktif.", 35000, 1, "akun", 1, 10, 1, 40),
+]
+DEFAULT_SETTINGS = {
+    "wa_number": "6281234567890",
+    "payments": json.dumps([
+        {"id": "qris", "name": "QRIS", "account": "Semua e-wallet & m-banking", "holder": "Akszyn Store"},
+        {"id": "dana", "name": "DANA", "account": "081234567890", "holder": "Akszyn Store"},
+        {"id": "ovo", "name": "OVO", "account": "081234567890", "holder": "Akszyn Store"},
+        {"id": "gopay", "name": "GoPay", "account": "081234567890", "holder": "Akszyn Store"},
+        {"id": "bca", "name": "Bank BCA", "account": "1234567890", "holder": "Akszyn Store"},
+        {"id": "bri", "name": "Bank BRI", "account": "0123456789012", "holder": "Akszyn Store"},
+    ]),
+}
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def hash_password(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), PBKDF2_ITER).hex()
+    return salt, digest
+
+
+def init_db():
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with _db_lock, db() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS products(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, platform TEXT, kind TEXT,
+            description TEXT, price INTEGER NOT NULL, price_per INTEGER NOT NULL DEFAULT 1, unit TEXT,
+            min_qty INTEGER NOT NULL DEFAULT 1, max_qty INTEGER NOT NULL DEFAULT 1, step INTEGER NOT NULL DEFAULT 1,
+            stock INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS orders(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, product_id INTEGER, product_name TEXT,
+            qty INTEGER, unit TEXT, total INTEGER, buyer_name TEXT, whatsapp TEXT, target TEXT, note TEXT,
+            payment_method TEXT, status TEXT, created_at TEXT, updated_at TEXT);
+        CREATE TABLE IF NOT EXISTS admins(username TEXT PRIMARY KEY, salt TEXT, hash TEXT);
+        CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, username TEXT, expires INTEGER);
+        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+        """)
+        if c.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
+            c.executemany(
+                "INSERT INTO products(name,platform,kind,description,price,price_per,unit,min_qty,max_qty,step,stock,active,created_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?)",
+                [p + (now_iso(),) for p in DEFAULT_PRODUCTS])
+        if c.execute("SELECT COUNT(*) FROM admins").fetchone()[0] == 0:
+            salt, digest = hash_password("admin123")
+            c.execute("INSERT INTO admins VALUES(?,?,?)", ("admin", salt, digest))
+        for k, v in DEFAULT_SETTINGS.items():
+            c.execute("INSERT OR IGNORE INTO settings VALUES(?,?)", (k, v))
+
+
+def get_settings(c):
+    s = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings")}
+    return {"wa_number": s.get("wa_number", ""), "payments": json.loads(s.get("payments", "[]"))}
+
+
+def product_dict(r):
+    return {k: r[k] for k in r.keys()} | {"active": bool(r["active"])}
+
+
+class ApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status, self.message = status, message
+
+
+def calc_total(price, price_per, qty):
+    return (price * qty + price_per // 2) // price_per
+
+
+def require_str(body, key, lo, hi, label):
+    v = body.get(key, "")
+    if not isinstance(v, str):
+        raise ApiError(400, f"{label} tidak valid")
+    v = v.strip()
+    if not (lo <= len(v) <= hi):
+        raise ApiError(400, f"{label} wajib {lo}-{hi} karakter")
+    return v
+
+
+def require_int(body, key, lo, hi, label):
+    v = body.get(key)
+    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+        raise ApiError(400, f"{label} tidak valid")
+    try:
+        v = int(str(v).strip())
+    except ValueError:
+        raise ApiError(400, f"{label} harus angka")
+    if not (lo <= v <= hi):
+        raise ApiError(400, f"{label} harus antara {lo} dan {hi}")
+    return v
+
+
+def normalize_wa(raw):
+    digits = re.sub(r"\D", "", raw or "")
+    if digits.startswith("0"):
+        digits = "62" + digits[1:]
+    if not re.fullmatch(r"62\d{8,13}", digits):
+        raise ApiError(400, "Nomor WhatsApp tidak valid (contoh 081234567890)")
+    return digits
+
+
+# ---------- handlers ----------
+
+def h_products(c, req):
+    rows = c.execute("SELECT * FROM products WHERE active=1 ORDER BY id").fetchall()
+    return [product_dict(r) for r in rows]
+
+
+def h_settings(c, req):
+    return get_settings(c)
+
+
+def h_public_stats(c, req):
+    products = c.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
+    customers = c.execute("SELECT COUNT(DISTINCT whatsapp) FROM orders").fetchone()[0]
+    done = c.execute("SELECT COUNT(*) FROM orders WHERE status='selesai'").fetchone()[0]
+    # Angka dasar contoh agar katalog tidak tampak kosong; ganti sesuai data nyata.
+    return {"products": products, "customers": 2400 + customers, "completed": 8700 + done}
+
+
+def h_order(c, req):
+    b = req["json"]
+    pid = require_int(b, "product_id", 1, 10**9, "Produk")
+    p = c.execute("SELECT * FROM products WHERE id=? AND active=1", (pid,)).fetchone()
+    if not p:
+        raise ApiError(400, "Produk tidak ditemukan atau nonaktif")
+    qty = require_int(b, "qty", p["min_qty"], p["max_qty"], "Kuantitas")
+    if p["step"] > 1 and qty % p["step"]:
+        raise ApiError(400, f"Kuantitas harus kelipatan {p['step']}")
+    if qty > p["stock"]:
+        raise ApiError(400, "Stok tidak mencukupi")
+    name = require_str(b, "buyer_name", 2, 60, "Nama")
+    wa = normalize_wa(b.get("whatsapp") if isinstance(b.get("whatsapp"), str) else "")
+    target = require_str(b, "target", 1, 150, "Tujuan akun")
+    note = b.get("note") or ""
+    if not isinstance(note, str) or len(note) > 300:
+        raise ApiError(400, "Catatan maksimal 300 karakter")
+    settings = get_settings(c)
+    methods = {m["id"]: m for m in settings["payments"]}
+    pm = b.get("payment_method") or ""
+    if pm not in methods:
+        raise ApiError(400, "Metode pembayaran tidak valid")
+    total = calc_total(p["price"], p["price_per"], qty)
+    code = "AKZ-" + datetime.now().strftime("%y%m%d") + "-" + secrets.token_hex(3).upper()
+    ts = now_iso()
+    c.execute("UPDATE products SET stock=stock-? WHERE id=?", (qty, pid))
+    c.execute(
+        "INSERT INTO orders(code,product_id,product_name,qty,unit,total,buyer_name,whatsapp,target,note,payment_method,status,created_at,updated_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (code, pid, p["name"], qty, p["unit"], total, name, wa, target, note.strip(), pm, "menunggu_pembayaran", ts, ts))
+    return {"ok": True, "code": code, "total": total, "status": "menunggu_pembayaran", "product_name": p["name"],
+            "qty": qty, "unit": p["unit"], "payment": methods[pm], "wa_number": settings["wa_number"], "created_at": ts}
+
+
+def h_login(c, req):
+    ip = req["ip"]
+    attempts = [t for t in _login_attempts.get(ip, []) if time.time() - t < 300]
+    if len(attempts) >= 8:
+        raise ApiError(429, "Terlalu banyak percobaan, coba lagi 5 menit lagi")
+    b = req["json"]
+    user = str(b.get("username", "")).strip()
+    pwd = str(b.get("password", ""))
+    row = c.execute("SELECT * FROM admins WHERE username=?", (user,)).fetchone()
+    if not row or not hmac.compare_digest(hash_password(pwd, row["salt"])[1], row["hash"]):
+        _login_attempts[ip] = attempts + [time.time()]
+        raise ApiError(401, "Username atau password salah")
+    _login_attempts.pop(ip, None)
+    token = secrets.token_urlsafe(32)
+    c.execute("DELETE FROM sessions WHERE expires<?", (int(time.time()),))
+    c.execute("INSERT INTO sessions VALUES(?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), user, int(time.time()) + SESSION_TTL))
+    req["set_cookie"] = session_cookie(token, SESSION_TTL, req["secure"])
+    return {"ok": True, "username": user}
+
+
+def session_cookie(token, max_age, secure):
+    return f"akz_session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}" + ("; Secure" if secure else "")
+
+
+def h_logout(c, req):
+    if req["token"]:
+        c.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(req["token"].encode()).hexdigest(),))
+    req["set_cookie"] = session_cookie("", 0, req["secure"])
+    return {"ok": True}
+
+
+def current_user(c, req):
+    if not req["token"]:
+        return None
+    row = c.execute("SELECT username FROM sessions WHERE token_hash=? AND expires>?",
+                    (hashlib.sha256(req["token"].encode()).hexdigest(), int(time.time()))).fetchone()
+    return row["username"] if row else None
+
+
+def h_me(c, req):
+    user = current_user(c, req)
+    if not user:
+        raise ApiError(401, "Belum login")
+    return {"username": user}
+
+
+def h_admin_stats(c, req):
+    q = lambda sql: c.execute(sql).fetchone()[0]
+    return {
+        "total_orders": q("SELECT COUNT(*) FROM orders"),
+        "revenue": q("SELECT COALESCE(SUM(total),0) FROM orders WHERE status IN ('dibayar','diproses','selesai')"),
+        "active_products": q("SELECT COUNT(*) FROM products WHERE active=1"),
+        "pending_orders": q("SELECT COUNT(*) FROM orders WHERE status='menunggu_pembayaran'"),
+    }
+
+
+def h_admin_orders(c, req):
+    rows = c.execute("SELECT * FROM orders ORDER BY id DESC LIMIT 500").fetchall()
+    return [{k: r[k] for k in r.keys()} for r in rows]
+
+
+def h_admin_order_status(c, req):
+    b = req["json"]
+    oid = require_int(b, "id", 1, 10**12, "ID pesanan")
+    status = b.get("status")
+    if status not in STATUSES:
+        raise ApiError(400, "Status tidak valid")
+    o = c.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+    if not o:
+        raise ApiError(404, "Pesanan tidak ditemukan")
+    if status == "batal" and o["status"] != "batal":
+        c.execute("UPDATE products SET stock=stock+? WHERE id=?", (o["qty"], o["product_id"]))
+    elif o["status"] == "batal" and status != "batal":
+        c.execute("UPDATE products SET stock=MAX(stock-?,0) WHERE id=?", (o["qty"], o["product_id"]))
+    c.execute("UPDATE orders SET status=?, updated_at=? WHERE id=?", (status, now_iso(), oid))
+    return {"ok": True, "id": oid, "status": status}
+
+
+def h_admin_products(c, req):
+    rows = c.execute("SELECT * FROM products ORDER BY active DESC, id").fetchall()
+    return [product_dict(r) for r in rows]
+
+
+def h_admin_product_save(c, req):
+    b = req["json"]
+    pid = b.get("id")
+    fields = {
+        "name": require_str(b, "name", 2, 80, "Nama produk"),
+        "platform": require_str(b, "platform", 1, 30, "Platform"),
+        "kind": require_str(b, "kind", 1, 30, "Jenis"),
+        "description": (str(b.get("description") or "")).strip()[:240],
+        "price": require_int(b, "price", 0, 10**9, "Harga"),
+        "price_per": require_int(b, "price_per", 1, 10**6, "Harga per"),
+        "unit": require_str(b, "unit", 1, 20, "Satuan"),
+        "min_qty": require_int(b, "min_qty", 1, 10**7, "Minimal"),
+        "max_qty": require_int(b, "max_qty", 1, 10**7, "Maksimal"),
+        "step": require_int(b, "step", 1, 10**6, "Kelipatan"),
+        "stock": require_int(b, "stock", 0, 10**9, "Stok"),
+        "active": 0 if b.get("active") is False else 1,
+    }
+    if fields["min_qty"] > fields["max_qty"]:
+        raise ApiError(400, "Minimal tidak boleh melebihi maksimal")
+    if pid:
+        pid = require_int(b, "id", 1, 10**9, "ID produk")
+        if not c.execute("SELECT 1 FROM products WHERE id=?", (pid,)).fetchone():
+            raise ApiError(404, "Produk tidak ditemukan")
+        sets = ",".join(f"{k}=?" for k in fields)
+        c.execute(f"UPDATE products SET {sets} WHERE id=?", (*fields.values(), pid))
+    else:
+        cols = ",".join(fields) + ",created_at"
+        marks = ",".join("?" * (len(fields) + 1))
+        pid = c.execute(f"INSERT INTO products({cols}) VALUES({marks})", (*fields.values(), now_iso())).lastrowid
+    return product_dict(c.execute("SELECT * FROM products WHERE id=?", (pid,)).fetchone())
+
+
+def h_admin_product_delete(c, req, pid):
+    if not c.execute("SELECT 1 FROM products WHERE id=?", (pid,)).fetchone():
+        raise ApiError(404, "Produk tidak ditemukan")
+    c.execute("UPDATE products SET active=0 WHERE id=?", (pid,))
+    return {"ok": True, "id": pid, "active": False}
+
+
+def h_admin_settings_get(c, req):
+    return get_settings(c)
+
+
+def h_admin_settings_save(c, req):
+    b = req["json"]
+    wa = normalize_wa(str(b.get("wa_number", "")))
+    pays = b.get("payments")
+    if not isinstance(pays, list) or not (1 <= len(pays) <= 20):
+        raise ApiError(400, "Minimal satu metode pembayaran")
+    clean = []
+    for i, m in enumerate(pays):
+        if not isinstance(m, dict):
+            raise ApiError(400, "Metode pembayaran tidak valid")
+        name = require_str(m, "name", 2, 40, "Nama metode")
+        mid = re.sub(r"[^a-z0-9]", "", str(m.get("id") or name).lower())[:20] or f"m{i}"
+        clean.append({"id": mid, "name": name, "account": require_str(m, "account", 1, 60, "Nomor/akun"),
+                      "holder": require_str(m, "holder", 1, 60, "Atas nama")})
+    if len({m["id"] for m in clean}) != len(clean):
+        raise ApiError(400, "Nama metode pembayaran tidak boleh kembar")
+    c.execute("UPDATE settings SET value=? WHERE key='wa_number'", (wa,))
+    c.execute("UPDATE settings SET value=? WHERE key='payments'", (json.dumps(clean),))
+    return get_settings(c)
+
+
+def h_admin_password(c, req):
+    b = req["json"]
+    user = req["user"]
+    old = str(b.get("old_password", ""))
+    new = str(b.get("new_password", ""))
+    row = c.execute("SELECT * FROM admins WHERE username=?", (user,)).fetchone()
+    if not hmac.compare_digest(hash_password(old, row["salt"])[1], row["hash"]):
+        raise ApiError(400, "Password lama salah")
+    if len(new) < 8 or new == old:
+        raise ApiError(400, "Password baru minimal 8 karakter dan berbeda dari yang lama")
+    salt, digest = hash_password(new)
+    c.execute("UPDATE admins SET salt=?, hash=? WHERE username=?", (salt, digest, user))
+    keep = hashlib.sha256(req["token"].encode()).hexdigest()
+    c.execute("DELETE FROM sessions WHERE username=? AND token_hash<>?", (user, keep))
+    return {"ok": True}
+
+
+ROUTES = {
+    ("GET", "/api/products"): (h_products, False),
+    ("GET", "/api/settings"): (h_settings, False),
+    ("GET", "/api/stats"): (h_public_stats, False),
+    ("POST", "/api/order"): (h_order, False),
+    ("POST", "/api/login"): (h_login, False),
+    ("POST", "/api/logout"): (h_logout, False),
+    ("GET", "/api/me"): (h_me, False),
+    ("GET", "/api/admin/stats"): (h_admin_stats, True),
+    ("GET", "/api/admin/orders"): (h_admin_orders, True),
+    ("POST", "/api/admin/orders/status"): (h_admin_order_status, True),
+    ("GET", "/api/admin/products"): (h_admin_products, True),
+    ("POST", "/api/admin/products"): (h_admin_product_save, True),
+    ("GET", "/api/admin/settings"): (h_admin_settings_get, True),
+    ("POST", "/api/admin/settings"): (h_admin_settings_save, True),
+    ("POST", "/api/admin/password"): (h_admin_password, True),
+}
+DELETE_RE = re.compile(r"^/api/admin/products/(\d+)/delete$")
+
+
+def json_response(status, data, extra=None):
+    body = json.dumps(data, ensure_ascii=False).encode()
+    headers = [("Content-Type", "application/json; charset=utf-8"), ("Cache-Control", "no-store")] + (extra or [])
+    return status, headers, body
+
+
+def handle(method, path, headers, body, ip="?"):
+    """Fungsi inti: dipakai http.server di bawah dan adaptor ASGI apa pun."""
+    path = urlsplit(path).path.rstrip("/") or "/"
+    if not path.startswith("/api/"):
+        return serve_static(path) if method in ("GET", "HEAD") else json_response(405, {"error": "Metode tidak diizinkan"})
+    cookies = dict(p.strip().split("=", 1) for p in headers.get("cookie", "").split(";") if "=" in p)
+    req = {"token": cookies.get("akz_session") or None, "ip": ip, "set_cookie": None, "json": {},
+           "secure": headers.get("x-forwarded-proto", "") == "https"}
+    m = DELETE_RE.match(path)
+    route = ROUTES.get((method, path))
+    if not route and not (m and method == "POST"):
+        return json_response(404, {"error": "Endpoint tidak ditemukan"})
+    if method == "POST":
+        try:
+            data = json.loads(body.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return json_response(400, {"error": "Body harus JSON valid"})
+        if not isinstance(data, dict):
+            return json_response(400, {"error": "Body harus objek JSON"})
+        req["json"] = data
+    try:
+        with _db_lock, db() as c:
+            protected = True if m else route[1]
+            if protected:
+                req["user"] = current_user(c, req)
+                if not req["user"]:
+                    raise ApiError(401, "Tidak terautentikasi")
+            result = h_admin_product_delete(c, req, int(m.group(1))) if m else route[0](c, req)
+    except ApiError as e:
+        return json_response(e.status, {"error": e.message})
+    extra = [("Set-Cookie", req["set_cookie"])] if req["set_cookie"] else []
+    return json_response(200, result, extra)
+
+
+def serve_static(path):
+    rel = STATIC_ROUTES.get(path)
+    if rel is None and path.startswith("/assets/"):
+        rel = path.lstrip("/")
+    target = (BASE_DIR / rel).resolve() if rel else None
+    if not target or not str(target).startswith(str(BASE_DIR)) or not target.is_file() or "data" in target.parts[len(BASE_DIR.parts):]:
+        return 404, [("Content-Type", "text/plain; charset=utf-8")], b"404 - Halaman tidak ditemukan"
+    ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    if ctype.startswith("text/") or ctype.endswith("svg+xml"):
+        ctype += "; charset=utf-8"
+    return 200, [("Content-Type", ctype), ("Cache-Control", "no-cache")], target.read_bytes()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "AkszynStore/1.0"
+
+    def _run(self, method):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 64 * 1024:
+            status, headers, body = json_response(413, {"error": "Body terlalu besar"})
+        else:
+            body = self.rfile.read(length) if length else b""
+            hdrs = {k.lower(): v for k, v in self.headers.items()}
+            status, headers, body = handle(method, self.path, hdrs, body, self.client_address[0])
+        self.send_response(status)
+        for k, v in headers + [("X-Content-Type-Options", "nosniff"), ("Content-Length", str(len(body)))]:
+            self.send_header(k, v)
+        self.end_headers()
+        if method != "HEAD":
+            self.wfile.write(body)
+
+    def do_GET(self):
+        self._run("GET")
+
+    def do_HEAD(self):
+        self._run("HEAD")
+
+    def do_POST(self):
+        self._run("POST")
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
+
+
+init_db()
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT") or (sys.argv[1] if len(sys.argv) > 1 else 8000))
+    print(f"Akszyn Store berjalan di http://localhost:{port}  (admin: http://localhost:{port}/admin)")
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
