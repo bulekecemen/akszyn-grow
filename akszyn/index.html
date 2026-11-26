@@ -251,6 +251,13 @@ textarea.inp{resize:vertical;min-height:70px}
 .pay-opt input:focus-visible+span{outline:2px solid var(--cyan);outline-offset:2px}
 .total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-radius:16px;background:linear-gradient(135deg,rgba(124,92,252,.18),rgba(34,211,238,.1));border:1px solid rgba(124,92,252,.35);margin:6px 0 18px}
 .total span{color:var(--muted);font-size:13.5px}
+.disc-line{display:block;font-size:12.5px;color:var(--green);font-weight:600}
+.disc-line s{color:var(--muted);font-weight:500;margin-right:6px}
+.promo{display:flex;gap:8px}
+.promo .inp{text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.promo .inp::placeholder{text-transform:none;letter-spacing:0;font-weight:500}
+.promo-msg.ok{color:var(--green)}.promo-msg.bad{color:var(--pink)}
+.promo.applied .inp{border-color:rgba(52,211,153,.55);background:rgba(52,211,153,.08)}
 .total b{font-family:var(--head);font-size:24px;font-weight:700;transition:transform .25s var(--ease)}
 .total b.bump{transform:scale(1.08)}
 .form-err{color:var(--pink);font-size:13.5px;margin:0 0 12px;min-height:0}
@@ -541,8 +548,12 @@ textarea.inp{resize:vertical;min-height:70px}
         </div>
         <div class="field"><label for="fTarget">Tujuan akun <i>(username / link)</i></label><input class="inp" id="fTarget" maxlength="150" placeholder="@username atau link postingan" data-testid="order-target-input"></div>
         <div class="field"><label for="fNote">Catatan <i>(opsional)</i></label><textarea class="inp" id="fNote" maxlength="300" placeholder="Contoh: mohon proses bertahap" data-testid="order-note-input"></textarea></div>
+        <div class="field"><label for="fPromo">Kode promo <i>(opsional)</i></label>
+          <div class="promo"><input class="inp" id="fPromo" maxlength="20" autocomplete="off" placeholder="Contoh: HEMAT10" data-testid="order-promo-input"><button type="button" class="btn btn-ghost btn-sm" id="promoBtn" data-testid="order-promo-apply-btn">Pakai</button></div>
+          <span class="hint promo-msg" id="promoMsg" data-testid="order-promo-message"></span>
+        </div>
         <div class="field"><label>Metode pembayaran</label><div class="pay-opts" id="payOpts" data-testid="order-payment-options"></div></div>
-        <div class="total"><span>Total pembayaran</span><b id="fTotal" data-testid="order-total">Rp 0</b></div>
+        <div class="total"><div><span>Total pembayaran</span><small class="disc-line" id="discLine" data-testid="order-discount-line"></small></div><b id="fTotal" data-testid="order-total">Rp 0</b></div>
         <p class="form-err" id="formErr" role="alert" data-testid="order-error"></p>
         <button class="btn btn-primary" style="width:100%" type="submit" id="submitBtn" data-testid="order-submit-btn"><svg class="ico"><use href="#i-cart"/></svg>Kirim Pesanan</button>
       </form>
@@ -703,8 +714,23 @@ textarea.inp{resize:vertical;min-height:70px}
     syncTotal();
   }
   function syncTotal() {
-    var p = state.current, q = Number($("#fQty").value) || 0, t = $("#fTotal");
-    t.textContent = rupiah(p ? totalOf(p, q) : 0); t.classList.add("bump"); setTimeout(function () { t.classList.remove("bump"); }, 180);
+    var p = state.current, q = Number($("#fQty").value) || 0, t = $("#fTotal"), sub = p ? totalOf(p, q) : 0, pr = state.promo;
+    var fresh = pr && pr.subtotal === sub;
+    t.textContent = rupiah(fresh ? pr.total : sub); t.classList.add("bump"); setTimeout(function () { t.classList.remove("bump"); }, 180);
+    $("#discLine").innerHTML = fresh && pr.discount ? "<s>" + rupiah(sub) + "</s>Hemat " + rupiah(pr.discount) + " (" + esc(pr.code) + ")" : "";
+    if (pr && !fresh) { clearTimeout(syncTotal._t); syncTotal._t = setTimeout(function () { checkPromo(true); }, 450); }
+  }
+  function promoMsg(text, cls) { var m = $("#promoMsg"); m.textContent = text; m.className = "hint promo-msg " + (cls || ""); }
+  function checkPromo(silent) {
+    var code = $("#fPromo").value.trim().toUpperCase(), wrap = $(".promo");
+    if (!code) { state.promo = null; wrap.classList.remove("applied"); promoMsg(""); syncTotal(); return; }
+    if (state.offline || !canFetch) { promoMsg("Kode promo hanya bisa dipakai saat toko online", "bad"); return; }
+    var q = Number($("#fQty").value);
+    if (!silent) $("#promoBtn").disabled = true;
+    api("/api/promo/check", {method:"POST",body:JSON.stringify({code:code,product_id:state.current.id,qty:q})})
+      .then(function (d) { state.promo = d; wrap.classList.add("applied"); promoMsg(d.label + " berhasil dipakai" + (d.description ? " — " + d.description : ""), "ok"); })
+      .catch(function (ex) { state.promo = null; wrap.classList.remove("applied"); promoMsg(ex.message, "bad"); })
+      .then(function () { $("#promoBtn").disabled = false; $("#promoBtn").textContent = state.promo ? "Hapus" : "Pakai"; syncTotal(); });
   }
   function bindForm() {
     $("#fProduct").addEventListener("change", function () { syncProduct(false); });
@@ -712,6 +738,12 @@ textarea.inp{resize:vertical;min-height:70px}
     $("#qMinus").addEventListener("click", function () { stepQty(-1); });
     $("#qPlus").addEventListener("click", function () { stepQty(1); });
     $("#orderForm").addEventListener("submit", submitOrder);
+    $("#promoBtn").addEventListener("click", function () {
+      if (state.promo) { $("#fPromo").value = ""; state.promo = null; this.textContent = "Pakai"; $(".promo").classList.remove("applied"); promoMsg(""); syncTotal(); }
+      else checkPromo(false);
+    });
+    $("#fPromo").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); checkPromo(false); } });
+    $("#fPromo").addEventListener("input", function () { if (state.promo) { state.promo = null; $("#promoBtn").textContent = "Pakai"; $(".promo").classList.remove("applied"); promoMsg(""); syncTotal(); } });
     $$("#orderForm .inp").forEach(function (el) { el.addEventListener("input", function () { el.classList.remove("err"); }); });
   }
   function stepQty(dir) {
@@ -720,7 +752,7 @@ textarea.inp{resize:vertical;min-height:70px}
   }
   function openModal(pid) {
     lastFocus = document.activeElement;
-    $("#mBody").innerHTML = formHTML; $("#mTitle").textContent = "Buat Pesanan";
+    $("#mBody").innerHTML = formHTML; $("#mTitle").textContent = "Buat Pesanan"; state.promo = null;
     fillProductSelect(); renderPayOpts(); bindForm();
     if (pid) $("#fProduct").value = pid;
     syncProduct(false);
@@ -749,6 +781,9 @@ textarea.inp{resize:vertical;min-height:70px}
     var err = validate(); if (err) { errBox.textContent = err; return; }
     var pay = ($("input[name=pay]:checked") || {}).value;
     var body = {product_id:state.current.id,qty:Number($("#fQty").value),buyer_name:$("#fName").value.trim(),whatsapp:$("#fWa").value.trim(),target:$("#fTarget").value.trim(),note:$("#fNote").value.trim(),payment_method:pay};
+    var promoCode = $("#fPromo").value.trim().toUpperCase();
+    if (promoCode && !state.promo) { errBox.textContent = "Klik Pakai untuk memeriksa kode promo, atau kosongkan kolomnya"; $("#fPromo").focus(); return; }
+    if (state.promo) body.promo_code = state.promo.code;
     var btn = $("#submitBtn"); btn.disabled = true; btn.lastChild.textContent = "Mengirim...";
     api("/api/order", {method:"POST",body:JSON.stringify(body)})
       .then(function (d) { showPayment(d, false); loadStats(); })
@@ -778,7 +813,7 @@ textarea.inp{resize:vertical;min-height:70px}
   }
   function showPayment(o, local) {
     var pm = o.payment, isQris = pm.id === "qris";
-    var msg = "Halo Akszyn Store, saya sudah membuat pesanan.\nNo. transaksi: " + o.code + "\nLayanan: " + o.product_name + " (" + fmt(o.qty) + " " + o.unit + ")\nTotal: " + rupiah(o.total) + "\nMetode: " + pm.name + "\nBerikut bukti pembayarannya.";
+    var msg = "Halo Akszyn Store, saya sudah membuat pesanan.\nNo. transaksi: " + o.code + "\nLayanan: " + o.product_name + " (" + fmt(o.qty) + " " + o.unit + ")" + (o.discount ? "\nKode promo: " + o.promo_code + " (hemat " + rupiah(o.discount) + ")" : "") + "\nTotal: " + rupiah(o.total) + "\nMetode: " + pm.name + "\nBerikut bukti pembayarannya.";
     $("#mTitle").textContent = "Instruksi Pembayaran";
     $("#mBody").innerHTML =
       '<div class="center" data-testid="order-success"><div class="success-ico"><svg class="ico" style="width:32px;height:32px"><use href="#i-check"/></svg></div><h3 style="font-size:20px">Pesanan berhasil dibuat</h3><p style="color:var(--muted);margin:6px 0 0;font-size:14px">Status: <b style="color:var(--amber)">Menunggu pembayaran</b></p></div>' +
@@ -786,6 +821,7 @@ textarea.inp{resize:vertical;min-height:70px}
       '<div class="inv">' +
         '<div><span>No. transaksi</span><b><span data-testid="order-code">' + esc(o.code) + '</span><button class="copy" data-copy="' + esc(o.code) + '" data-testid="copy-code-btn">Salin</button></b></div>' +
         "<div><span>Layanan</span><b>" + esc(o.product_name) + " · " + fmt(o.qty) + " " + esc(o.unit) + "</b></div>" +
+        (o.discount ? '<div><span>Subtotal</span><b>' + rupiah(o.subtotal) + '</b></div><div><span>Diskon (' + esc(o.promo_code) + ')</span><b style="color:var(--green)" data-testid="order-success-discount">&minus; ' + rupiah(o.discount) + "</b></div>" : "") +
         '<div><span>Total bayar</span><b class="grad-text" style="font-size:18px" data-testid="order-success-total">' + rupiah(o.total) + '</b></div>' +
         "<div><span>Metode</span><b>" + esc(pm.name) + "</b></div>" +
         (isQris ? "" : '<div><span>Nomor tujuan</span><b><span data-testid="pay-account">' + esc(pm.account) + '</span><button class="copy" data-copy="' + esc(pm.account) + '">Salin</button></b></div>') +

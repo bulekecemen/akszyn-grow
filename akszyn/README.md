@@ -74,10 +74,22 @@ contoh ditampilkan dan pesanan disimpan ke `localStorage` (`akszyn_orders`).
 | POST | `/api/admin/qris` | `{image:"data:image/png;base64,..."}` (PNG/JPG/WEBP, maks 2 MB) |
 | POST | `/api/admin/qris/delete` | hapus gambar QRIS |
 | GET  | `/api/admin/revenue?months=12` | data grafik pendapatan per bulan |
+| POST | `/api/promo/check` | `{code, product_id, qty}` → subtotal, diskon, total (dibatasi 20 cek/menit per IP) |
+| GET/POST | `/api/admin/promos` | daftar / buat-ubah kode promo (`type`: `percent`/`fixed`) |
+| POST | `/api/admin/promos/delete` | `{id}` hapus kode promo |
+| GET  | `/api/admin/notify?after=<id>` | pesanan baru setelah id tertentu (notifikasi dashboard) |
+| GET  | `/api/admin/top-products?days=30` | produk terlaris (0 = semua waktu) |
 | GET  | `/api/admin/export?type=monthly` | unduh CSV ringkasan pesanan & pendapatan per bulan |
 
 Semua endpoint `/api/admin/*` tanpa cookie sesi valid → **HTTP 401**.
 Semua query SQLite memakai parameter terikat (`?`).
+
+`POST /api/order` menerima `promo_code` opsional; diskon dihitung ulang di server dan
+pemakaian kode bertambah (dikembalikan bila pesanan dibatalkan). Kode contoh: `HEMAT10`
+(10%, min. Rp20.000, maks. potongan Rp25.000) — hapus/ubah di **Admin → Kode Promo**.
+
+Notifikasi pesanan baru: dashboard memeriksa tiap 15 detik, menampilkan pop-up, angka di
+ikon lonceng, judul tab, bunyi (Web Audio, tanpa file), dan opsional notifikasi browser.
 
 Contoh body `POST /api/order`:
 

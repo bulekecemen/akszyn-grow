@@ -29,6 +29,7 @@ STATIC_ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admi
 _db_lock = threading.Lock()
 _login_attempts = {}
 _order_attempts = {}
+_promo_attempts = {}
 UNPAID_TTL = 60 * 60 * 24
 
 DEFAULT_PRODUCTS = [
@@ -104,7 +105,20 @@ def init_db():
         CREATE TABLE IF NOT EXISTS admins(username TEXT PRIMARY KEY, salt TEXT, hash TEXT);
         CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, username TEXT, expires INTEGER);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE IF NOT EXISTS promos(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE NOT NULL, description TEXT, type TEXT NOT NULL,
+            value INTEGER NOT NULL, min_total INTEGER NOT NULL DEFAULT 0, max_discount INTEGER NOT NULL DEFAULT 0,
+            quota INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, expires TEXT NOT NULL DEFAULT '',
+            active INTEGER NOT NULL DEFAULT 1, created_at TEXT);
         """)
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(orders)")}
+        for col, ddl in (("subtotal", "INTEGER"), ("discount", "INTEGER NOT NULL DEFAULT 0"), ("promo_code", "TEXT NOT NULL DEFAULT ''")):
+            if col not in cols:
+                c.execute(f"ALTER TABLE orders ADD COLUMN {col} {ddl}")
+        c.execute("UPDATE orders SET subtotal=total WHERE subtotal IS NULL")
+        if c.execute("SELECT COUNT(*) FROM promos").fetchone()[0] == 0:
+            c.execute("INSERT INTO promos(code,description,type,value,min_total,max_discount,quota,expires,active,created_at)"
+                      " VALUES(?,?,?,?,?,?,?,?,1,?)", ("HEMAT10", "Contoh: diskon 10% min. belanja Rp20.000", "percent", 10, 20000, 25000, 0, "", now_iso()))
         if c.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
             c.executemany(
                 "INSERT INTO products(name,platform,kind,description,price,price_per,unit,min_qty,max_qty,step,stock,active,created_at)"
@@ -232,15 +246,23 @@ def h_order(c, req):
     pm = b.get("payment_method") or ""
     if pm not in methods:
         raise ApiError(400, "Metode pembayaran tidak valid")
-    total = calc_total(p["price"], p["price_per"], qty)
+    subtotal = calc_total(p["price"], p["price_per"], qty)
+    promo_code, discount = "", 0
+    if b.get("promo_code"):
+        promo, discount = apply_promo(c, b.get("promo_code"), subtotal)
+        promo_code = promo["code"]
+        c.execute("UPDATE promos SET used=used+1 WHERE id=?", (promo["id"],))
+    total = subtotal - discount
     code = "AKZ-" + datetime.now(timezone.utc).strftime("%y%m%d") + "-" + secrets.token_hex(3).upper()
     ts = now_iso()
     c.execute("UPDATE products SET stock=stock-? WHERE id=?", (qty, pid))
     c.execute(
-        "INSERT INTO orders(code,product_id,product_name,qty,unit,total,buyer_name,whatsapp,target,note,payment_method,status,created_at,updated_at)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (code, pid, p["name"], qty, p["unit"], total, name, wa, target, note.strip(), pm, "menunggu_pembayaran", ts, ts))
-    return {"ok": True, "code": code, "total": total, "status": "menunggu_pembayaran", "product_name": p["name"],
+        "INSERT INTO orders(code,product_id,product_name,qty,unit,subtotal,discount,promo_code,total,buyer_name,whatsapp,target,note,"
+        "payment_method,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (code, pid, p["name"], qty, p["unit"], subtotal, discount, promo_code, total, name, wa, target, note.strip(), pm,
+         "menunggu_pembayaran", ts, ts))
+    return {"ok": True, "code": code, "total": total, "subtotal": subtotal, "discount": discount, "promo_code": promo_code,
+            "status": "menunggu_pembayaran", "product_name": p["name"],
             "qty": qty, "unit": p["unit"], "payment": methods[pm], "wa_number": settings["wa_number"], "created_at": ts}
 
 
@@ -290,6 +312,125 @@ def h_me(c, req):
     return {"username": user}
 
 
+def promo_dict(r):
+    return {k: r[k] for k in r.keys()} | {"active": bool(r["active"])}
+
+
+def apply_promo(c, raw_code, subtotal):
+    code = str(raw_code or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{3,20}", code):
+        raise ApiError(400, "Kode promo tidak valid")
+    p = c.execute("SELECT * FROM promos WHERE code=? AND active=1", (code,)).fetchone()
+    if not p:
+        raise ApiError(400, "Kode promo tidak ditemukan atau sudah tidak aktif")
+    if p["expires"] and datetime.now(WIB).strftime("%Y-%m-%d") > p["expires"]:
+        raise ApiError(400, "Kode promo sudah kedaluwarsa")
+    if p["quota"] and p["used"] >= p["quota"]:
+        raise ApiError(400, "Kuota kode promo sudah habis")
+    if subtotal < p["min_total"]:
+        raise ApiError(400, f"Minimal belanja Rp{p['min_total']:,} untuk kode ini".replace(",", "."))
+    disc = subtotal * p["value"] // 100 if p["type"] == "percent" else p["value"]
+    if p["max_discount"]:
+        disc = min(disc, p["max_discount"])
+    return p, max(0, min(disc, subtotal))
+
+
+def h_promo_check(c, req):
+    ip = req["ip"]
+    recent = [t for t in _promo_attempts.get(ip, []) if time.time() - t < 60]
+    if len(recent) >= 20:
+        raise ApiError(429, "Terlalu banyak percobaan kode promo, tunggu sebentar")
+    _promo_attempts[ip] = recent + [time.time()]
+    b = req["json"]
+    pid = require_int(b, "product_id", 1, 10**9, "Produk")
+    p = c.execute("SELECT * FROM products WHERE id=? AND active=1", (pid,)).fetchone()
+    if not p:
+        raise ApiError(400, "Produk tidak ditemukan")
+    qty = require_int(b, "qty", p["min_qty"], p["max_qty"], "Kuantitas")
+    subtotal = calc_total(p["price"], p["price_per"], qty)
+    promo, disc = apply_promo(c, b.get("code"), subtotal)
+    label = f"Diskon {promo['value']}%" if promo["type"] == "percent" else f"Potongan Rp{promo['value']:,}".replace(",", ".")
+    return {"code": promo["code"], "label": label, "description": promo["description"], "subtotal": subtotal,
+            "discount": disc, "total": subtotal - disc}
+
+
+def h_admin_promos(c, req):
+    return [promo_dict(r) for r in c.execute("SELECT * FROM promos ORDER BY active DESC, id DESC")]
+
+
+def h_admin_promo_save(c, req):
+    b = req["json"]
+    code = str(b.get("code", "")).strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{3,20}", code):
+        raise ApiError(400, "Kode promo 3-20 karakter: huruf, angka, - atau _")
+    ptype = b.get("type")
+    if ptype not in ("percent", "fixed"):
+        raise ApiError(400, "Jenis diskon tidak valid")
+    value = require_int(b, "value", 1, 100 if ptype == "percent" else 10**9, "Nilai diskon")
+    expires = str(b.get("expires") or "").strip()
+    if expires and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", expires):
+        raise ApiError(400, "Tanggal berakhir harus YYYY-MM-DD")
+    fields = {"code": code, "description": str(b.get("description") or "").strip()[:120], "type": ptype, "value": value,
+              "min_total": require_int(b, "min_total", 0, 10**10, "Minimal belanja"),
+              "max_discount": require_int(b, "max_discount", 0, 10**10, "Maksimal potongan"),
+              "quota": require_int(b, "quota", 0, 10**7, "Kuota"), "expires": expires,
+              "active": 0 if b.get("active") is False else 1}
+    dup = c.execute("SELECT id FROM promos WHERE code=?", (code,)).fetchone()
+    pid = b.get("id")
+    if pid:
+        pid = require_int(b, "id", 1, 10**9, "ID promo")
+        if not c.execute("SELECT 1 FROM promos WHERE id=?", (pid,)).fetchone():
+            raise ApiError(404, "Promo tidak ditemukan")
+        if dup and dup["id"] != pid:
+            raise ApiError(400, "Kode promo sudah dipakai")
+        c.execute(f"UPDATE promos SET {','.join(k + '=?' for k in fields)} WHERE id=?", (*fields.values(), pid))
+    else:
+        if dup:
+            raise ApiError(400, "Kode promo sudah dipakai")
+        pid = c.execute(f"INSERT INTO promos({','.join(fields)},created_at) VALUES({','.join('?' * (len(fields) + 1))})",
+                        (*fields.values(), now_iso())).lastrowid
+    return promo_dict(c.execute("SELECT * FROM promos WHERE id=?", (pid,)).fetchone())
+
+
+def h_admin_promo_delete(c, req):
+    pid = require_int(req["json"], "id", 1, 10**9, "ID promo")
+    if not c.execute("DELETE FROM promos WHERE id=?", (pid,)).rowcount:
+        raise ApiError(404, "Promo tidak ditemukan")
+    return {"ok": True, "id": pid}
+
+
+def h_admin_notify(c, req):
+    try:
+        after = int(req["query"].get("after", 0))
+    except ValueError:
+        raise ApiError(400, "Parameter after harus angka")
+    latest = c.execute("SELECT COALESCE(MAX(id),0) FROM orders").fetchone()[0]
+    rows = c.execute("SELECT id,code,buyer_name,product_name,qty,unit,total,created_at FROM orders WHERE id>? ORDER BY id DESC LIMIT 20",
+                     (after,)).fetchall() if after else []
+    return {"latest_id": latest, "new": [{k: r[k] for k in r.keys()} for r in rows]}
+
+
+def h_admin_top_products(c, req):
+    try:
+        days = min(max(int(req["query"].get("days", 30)), 0), 3650)
+    except ValueError:
+        raise ApiError(400, "Parameter days harus angka")
+    sql = ("SELECT o.product_id, MAX(o.product_name) AS name, MAX(o.unit) AS unit, COUNT(*) AS orders, SUM(o.qty) AS qty,"
+           " SUM(o.total) AS revenue, p.platform, p.kind, p.active FROM orders o LEFT JOIN products p ON p.id=o.product_id"
+           " WHERE o.status IN ('dibayar','diproses','selesai')")
+    args = []
+    if days:
+        sql += " AND o.created_at>=?"
+        args.append(datetime.fromtimestamp(time.time() - days * 86400, timezone.utc).isoformat(timespec="seconds"))
+    sql += " GROUP BY o.product_id ORDER BY revenue DESC, orders DESC LIMIT 10"
+    rows = [{k: r[k] for k in r.keys()} for r in c.execute(sql, args)]
+    total = sum(r["revenue"] for r in rows) or 1
+    for r in rows:
+        r["share"] = round(r["revenue"] * 100 / total, 1)
+        r["active"] = bool(r["active"])
+    return rows
+
+
 def h_admin_stats(c, req):
     q = lambda sql: c.execute(sql).fetchone()[0]
     return {
@@ -315,6 +456,8 @@ def h_admin_order_status(c, req):
     o = c.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
     if not o:
         raise ApiError(404, "Pesanan tidak ditemukan")
+    if o["promo_code"] and (status == "batal") != (o["status"] == "batal"):
+        c.execute("UPDATE promos SET used=MAX(used+?,0) WHERE code=?", (-1 if status == "batal" else 1, o["promo_code"]))
     if status == "batal" and o["status"] != "batal":
         c.execute("UPDATE products SET stock=stock+? WHERE id=?", (o["qty"], o["product_id"]))
     elif o["status"] == "batal" and status != "batal":
@@ -536,14 +679,15 @@ def h_admin_export(c, req):
         if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
             raise ApiError(400, "Format bulan harus YYYY-MM")
         rows = [["No. Transaksi", "Tanggal (WIB)", "Pembeli", "WhatsApp", "Layanan", "Jumlah", "Satuan", "Tujuan",
-                 "Catatan", "Metode Bayar", "Status", "Total (Rp)"]]
+                 "Catatan", "Metode Bayar", "Status", "Subtotal (Rp)", "Diskon (Rp)", "Kode Promo", "Total (Rp)"]]
         total_all = total_paid = 0
         for o in c.execute("SELECT * FROM orders ORDER BY id").fetchall():
             t = to_wib(o["created_at"])
             if t.strftime("%Y-%m") != month:
                 continue
             rows.append([o["code"], t.strftime("%Y-%m-%d %H:%M"), o["buyer_name"], o["whatsapp"], o["product_name"], o["qty"],
-                         o["unit"], o["target"], o["note"], o["payment_method"].upper(), STATUS_LABEL.get(o["status"], o["status"]), o["total"]])
+                         o["unit"], o["target"], o["note"], o["payment_method"].upper(), STATUS_LABEL.get(o["status"], o["status"]),
+                         o["subtotal"] if o["subtotal"] is not None else o["total"], o["discount"], o["promo_code"], o["total"]])
             total_all += o["total"]
             total_paid += o["total"] if o["status"] in PAID else 0
         rows += [[], ["Jumlah pesanan", len(rows) - 1], ["Total nilai pesanan (Rp)", total_all],
@@ -594,6 +738,12 @@ ROUTES = {
     ("POST", "/api/admin/qris"): (h_admin_qris_upload, True),
     ("POST", "/api/admin/qris/delete"): (h_admin_qris_delete, True),
     ("GET", "/api/admin/revenue"): (h_admin_revenue, True),
+    ("POST", "/api/promo/check"): (h_promo_check, False),
+    ("GET", "/api/admin/promos"): (h_admin_promos, True),
+    ("POST", "/api/admin/promos"): (h_admin_promo_save, True),
+    ("POST", "/api/admin/promos/delete"): (h_admin_promo_delete, True),
+    ("GET", "/api/admin/notify"): (h_admin_notify, True),
+    ("GET", "/api/admin/top-products"): (h_admin_top_products, True),
 }
 DELETE_RE = re.compile(r"^/api/admin/products/(\d+)/delete$")
 
