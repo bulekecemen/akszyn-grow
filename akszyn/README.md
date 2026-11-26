@@ -68,6 +68,12 @@ contoh ditampilkan dan pesanan disimpan ke `localStorage` (`akszyn_orders`).
 | GET/POST | `/api/admin/settings` | nomor WA & metode pembayaran |
 | POST | `/api/admin/password` | `{old_password, new_password}` |
 | GET  | `/api/admin/export?type=orders&month=YYYY-MM` | unduh CSV pesanan satu bulan (WIB) + total & pendapatan |
+| GET  | `/api/content` | testimoni & FAQ untuk katalog |
+| GET  | `/api/qris-image` | gambar QRIS resmi yang diunggah pemilik |
+| POST | `/api/admin/content` | `{testimonials:[{name,role,rating,text}], faqs:[{q,a}]}` |
+| POST | `/api/admin/qris` | `{image:"data:image/png;base64,..."}` (PNG/JPG/WEBP, maks 2 MB) |
+| POST | `/api/admin/qris/delete` | hapus gambar QRIS |
+| GET  | `/api/admin/revenue?months=12` | data grafik pendapatan per bulan |
 | GET  | `/api/admin/export?type=monthly` | unduh CSV ringkasan pesanan & pendapatan per bulan |
 
 Semua endpoint `/api/admin/*` tanpa cookie sesi valid → **HTTP 401**.
@@ -89,9 +95,9 @@ Mode bawaan: **pembayaran manual**. Setelah pesanan dibuat, pembeli melihat nomo
 transaksi, total, nomor tujuan (QRIS / DANA / OVO / GoPay / Bank), instruksi, dan tombol
 konfirmasi WhatsApp berisi pesan otomatis. Pemilik memeriksa mutasi lalu mengubah status
 ke `dibayar` → `diproses` → `selesai` di panel admin. Nomor rekening/e-wallet adalah data
-contoh dan dapat diubah di **Admin → Pengaturan**. Gambar QR pada QRIS adalah contoh —
-ganti fungsi `qrisSvg()` di `index.html` dengan `<img src="assets/qris.png">` berisi QRIS
-statis resmi tokomu.
+contoh dan dapat diubah di **Admin → Pengaturan**. Unggah gambar QRIS resmi lewat **Admin → Pengaturan →
+Gambar QRIS resmi** (disimpan di `data/uploads/`); selama belum diunggah, pembeli melihat
+gambar QR contoh.
 
 ### Integrasi payment gateway untuk produksi
 
@@ -126,13 +132,13 @@ Gunakan HTTPS (reverse proxy Nginx/Caddy) di produksi agar cookie sesi bertanda 
 
 - [ ] Ganti password `admin123` (Admin → Pengaturan).
 - [ ] Ganti nomor WA CS `6281234567890` (Admin → Pengaturan) — dipakai tombol CS mengambang dan konfirmasi pesanan.
-- [ ] Ganti nomor rekening / e-wallet dan pasang gambar QRIS resmi.
+- [ ] Ganti nomor rekening / e-wallet dan unggah gambar QRIS resmi (Admin → Pengaturan).
 - [ ] Sesuaikan harga, stok, minimal pesan, dan produk (Admin → Produk → Simpan / Edit / Tambah Produk).
-- [ ] Ganti testimoni contoh, teks FAQ, email, dan jam operasional di `index.html`.
+- [ ] Ganti testimoni & FAQ contoh lewat **Admin → Testimoni & FAQ**; email dan jam operasional di `index.html`.
 - [ ] Sesuaikan angka dasar statistik hero di `h_public_stats` (app.py).
 - [ ] Bila mengubah logo: edit `<symbol id="akz-mark">` di `index.html` & `admin.html`,
       `assets/*.svg`, lalu render ulang PNG (`python3 tools/make_logo_png.py`, butuh Pillow).
 - [ ] Integrasikan payment gateway (lihat di atas) dan jalankan di balik HTTPS.
-- [ ] Backup rutin `data/toko.db` (unduh juga laporan CSV bulanan dari Admin → Pesanan → Ekspor laporan).
+- [ ] Backup rutin folder `data/` (toko.db + uploads) (unduh juga laporan CSV bulanan dari Admin → Pesanan → Ekspor laporan).
 
 Catatan laporan: file CSV memakai pemisah `;` dan UTF-8 BOM agar langsung rapi di Excel berbahasa Indonesia. Pendapatan = pesanan berstatus dibayar/diproses/selesai.

@@ -265,7 +265,9 @@ textarea.inp{resize:vertical;min-height:70px}
 .copy{border:0;background:rgba(255,255,255,.08);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;cursor:pointer;margin-left:6px;transition:background-color .2s}
 .copy:hover{background:rgba(124,92,252,.35)}
 .qris{display:flex;gap:16px;align-items:center;padding:14px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid var(--line);margin-bottom:14px}
-.qris svg{width:110px;height:110px;flex:none;border-radius:10px;background:#fff;padding:6px}
+.qris svg,.qris img{width:110px;height:110px;flex:none;border-radius:10px;background:#fff;padding:6px}
+.qris img{width:180px;height:auto;max-height:260px;object-fit:contain;padding:8px;cursor:zoom-in;transition:transform .3s var(--ease)}
+.qris img.zoom{transform:scale(1.6);cursor:zoom-out;position:relative;z-index:3;box-shadow:0 20px 50px rgba(0,0,0,.6)}
 .steps-pay{margin:0 0 18px;padding-left:20px;color:var(--muted);font-size:14px;display:grid;gap:6px}
 .note-local{font-size:12.5px;color:var(--amber);margin:0 0 12px}
 
@@ -453,9 +455,9 @@ textarea.inp{resize:vertical;min-height:70px}
     <div class="wrap">
       <div class="sec-head">
         <div class="reveal"><span class="eyebrow">Testimoni</span><h2>Dipercaya kreator & pemilik bisnis</h2></div>
-        <p class="reveal d1">Contoh ulasan pelanggan — ganti dengan testimoni asli tokomu.</p>
+        <p class="reveal d1">Ulasan jujur dari pelanggan yang sudah merasakan layanan Akszyn Store.</p>
       </div>
-      <div class="testi">
+      <div class="testi" id="testiGrid" data-testid="testimonial-grid">
         <article class="t-card reveal"><div class="stars" aria-label="5 bintang"></div><blockquote>"Followers masuk bertahap, akun olshop saya jadi lebih dipercaya pembeli. Adminnya fast respon banget."</blockquote><div class="who"><span class="ava" style="background:linear-gradient(135deg,#F472B6,#7C5CFC)">RA</span><div><b>Rina A.</b><small>Pemilik online shop</small></div></div></article>
         <article class="t-card reveal d1"><div class="stars" aria-label="5 bintang"></div><blockquote>"Views YouTube naik dan stabil, nggak drop. Harga paling masuk akal dibanding tempat lain."</blockquote><div class="who"><span class="ava" style="background:linear-gradient(135deg,#22D3EE,#34D399)">DP</span><div><b>Dimas P.</b><small>Content creator</small></div></div></article>
         <article class="t-card reveal d2"><div class="stars" aria-label="5 bintang"></div><blockquote>"Beli akun siap pakai buat campaign klien, langsung dikirim lengkap dengan datanya. Recommended."</blockquote><div class="who"><span class="ava" style="background:linear-gradient(135deg,#FBBF24,#F472B6)">SN</span><div><b>Sari N.</b><small>Social media agency</small></div></div></article>
@@ -467,7 +469,7 @@ textarea.inp{resize:vertical;min-height:70px}
   <section id="faq">
     <div class="wrap faq-wrap">
       <div class="reveal"><span class="eyebrow">FAQ</span><h2 style="font-size:clamp(28px,3.6vw,42px)">Pertanyaan yang sering ditanyakan</h2><p style="color:var(--muted)">Belum menemukan jawabannya? Tim CS kami siap membantu lewat WhatsApp.</p></div>
-      <div class="faq" data-testid="faq-list">
+      <div class="faq" id="faqList" data-testid="faq-list">
         <details class="reveal"><summary data-testid="faq-item-1">Apakah layanan ini aman untuk akun saya?<svg class="ico"><use href="#i-plus"/></svg></summary><div class="ans"><div>Aman. Kami tidak pernah meminta password akun untuk layanan followers, likes, dan views — cukup username atau link postingan.</div></div></details>
         <details class="reveal d1"><summary data-testid="faq-item-2">Berapa lama pesanan diproses?<svg class="ico"><use href="#i-plus"/></svg></summary><div class="ans"><div>Umumnya mulai 5–30 menit setelah pembayaran dikonfirmasi, dan selesai bertahap dalam 1–24 jam tergantung jumlah.</div></div></details>
         <details class="reveal d2"><summary data-testid="faq-item-3">Bagaimana jika followers berkurang?<svg class="ico"><use href="#i-plus"/></svg></summary><div class="ans"><div>Layanan bergaransi isi ulang selama 30 hari. Hubungi CS dengan nomor transaksi untuk klaim garansi.</div></div></details>
@@ -655,6 +657,30 @@ textarea.inp{resize:vertical;min-height:70px}
     }).catch(function () {}).then(function () { countUpWhenVisible(); });
   }
 
+  /* ---------- Testimoni & FAQ (dikelola dari admin) ---------- */
+  var AVA = ["#F472B6,#7C5CFC", "#22D3EE,#34D399", "#FBBF24,#F472B6", "#7C5CFC,#22D3EE", "#34D399,#FBBF24"];
+  function initials(n) { return n.split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(""); }
+  function renderContent(d) {
+    if (d.testimonials && d.testimonials.length) {
+      $("#testiGrid").innerHTML = d.testimonials.map(function (t, i) {
+        return '<article class="t-card reveal d' + (i % 3) + '" data-testid="testimonial-' + i + '"><div class="stars" aria-label="' + t.rating + ' bintang">' + new Array(t.rating + 1).join('<svg><use href="#i-star"/></svg>') + "</div>" +
+          "<blockquote>&ldquo;" + esc(t.text) + "&rdquo;</blockquote>" +
+          '<div class="who"><span class="ava" style="background:linear-gradient(135deg,' + AVA[i % AVA.length] + ')">' + esc(initials(t.name)) + "</span><div><b>" + esc(t.name) + "</b><small>" + esc(t.role) + "</small></div></div></article>";
+      }).join("");
+      observeReveal($$(".reveal", $("#testiGrid")));
+    }
+    $("#testimoni").hidden = !(d.testimonials && d.testimonials.length);
+    if (d.faqs && d.faqs.length) {
+      $("#faqList").innerHTML = d.faqs.map(function (f, i) {
+        return '<details class="reveal d' + (i % 4) + '"><summary data-testid="faq-item-' + (i + 1) + '">' + esc(f.q) + '<svg class="ico"><use href="#i-plus"/></svg></summary><div class="ans"><div>' + esc(f.a) + "</div></div></details>";
+      }).join("");
+      observeReveal($$(".reveal", $("#faqList")));
+    }
+    $("#faq").hidden = !(d.faqs && d.faqs.length);
+    $$('#navLinks a[href="#testimoni"], #navLinks a[href="#faq"]').forEach(function (a) { a.parentNode.hidden = $(a.getAttribute("href")).hidden; });
+  }
+  function loadContent() { api("/api/content").then(renderContent).catch(function () {}); }
+
   /* ---------- Modal pesanan ---------- */
   var modal = $("#orderModal"), lastFocus = null, formHTML = $("#mBody").innerHTML;
   function fillProductSelect() {
@@ -765,7 +791,9 @@ textarea.inp{resize:vertical;min-height:70px}
         (isQris ? "" : '<div><span>Nomor tujuan</span><b><span data-testid="pay-account">' + esc(pm.account) + '</span><button class="copy" data-copy="' + esc(pm.account) + '">Salin</button></b></div>') +
         "<div><span>Atas nama</span><b>" + esc(pm.holder) + "</b></div>" +
       "</div>" +
-      (isQris ? '<div class="qris">' + qrisSvg(o.code) + '<div><b>Scan QRIS Akszyn Store</b><p class="hint" style="margin:6px 0 0">Gambar QR ini contoh. Pemilik toko menggantinya dengan QRIS statis resmi.</p></div></div>' : "") +
+      (isQris ? '<div class="qris">' + (state.settings.qris_image
+        ? '<img src="' + esc(state.settings.qris_image) + '" alt="Kode QRIS Akszyn Store" data-testid="qris-image"><div><b>Scan QRIS Akszyn Store</b><p class="hint" style="margin:6px 0 0">Buka aplikasi e-wallet / m-banking, scan kode ini, lalu masukkan nominal ' + rupiah(o.total) + '. Ketuk gambar untuk memperbesar.</p></div>'
+        : qrisSvg(o.code) + '<div><b>Scan QRIS Akszyn Store</b><p class="hint" style="margin:6px 0 0">Gambar QR ini contoh. Pemilik toko menggantinya dengan QRIS statis resmi.</p></div>') + "</div>" : "") +
       '<ol class="steps-pay"><li>Bayar tepat <b style="color:var(--text)">' + rupiah(o.total) + "</b> ke " + esc(pm.name) + (isQris ? " dengan scan kode QR" : " " + esc(pm.account)) + ".</li><li>Simpan bukti pembayaran (screenshot).</li><li>Klik tombol di bawah untuk konfirmasi ke CS dengan menyertakan nomor transaksi.</li></ol>" +
       '<a class="btn btn-primary" style="width:100%;background:#25D366;color:#fff;box-shadow:0 10px 30px -8px rgba(37,211,102,.6)" target="_blank" rel="noopener" href="' + esc(waLink(msg)) + '" data-testid="order-confirm-wa-btn"><svg class="ico"><use href="#i-wa"/></svg>Konfirmasi via WhatsApp</a>' +
       '<button class="btn btn-ghost" style="width:100%;margin-top:10px" data-close data-testid="order-done-btn">Selesai</button>';
@@ -807,6 +835,7 @@ textarea.inp{resize:vertical;min-height:70px}
     var c = e.target.closest(".copy");
     if (c) { var v = c.dataset.copy; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { toast("Disalin: " + v); }, function () { toast(v); }); return; }
     if (e.target.closest("#navLinks a")) setNav(false);
+    var qi = e.target.closest(".qris img"); if (qi) qi.classList.toggle("zoom");
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
 
@@ -834,7 +863,7 @@ textarea.inp{resize:vertical;min-height:70px}
   $("#year").textContent = new Date().getFullYear();
   observeReveal($$(".reveal"));
   onScroll(); updateWaLinks();
-  loadSettings(); loadProducts(); loadStats();
+  loadSettings(); loadProducts(); loadStats(); loadContent();
 })();
 </script>
 </body>

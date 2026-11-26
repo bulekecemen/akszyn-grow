@@ -22,7 +22,7 @@ async def app(scope, receive, send):
     while True:
         msg = await receive()
         body += msg.get("body", b"")
-        if not msg.get("more_body") or len(body) > 64 * 1024:
+        if not msg.get("more_body") or len(body) > 4 * 1024 * 1024 + 1:
             break
     headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
     ip = headers.get("x-forwarded-for", "").split(",")[-1].strip() or (scope.get("client") or ["?"])[0]

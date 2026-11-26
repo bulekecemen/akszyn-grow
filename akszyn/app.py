@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Akszyn Store backend - hanya modul standar Python (http.server + sqlite3)."""
+import base64
 import csv
 import hashlib
 import io
@@ -24,74 +25,6 @@ DB_PATH = DATA_DIR / "toko.db"
 PBKDF2_ITER = 200_000
 SESSION_TTL = 60 * 60 * 12
 STATUSES = ["menunggu_pembayaran", "dibayar", "diproses", "selesai", "batal"]
-STATIC_WIB = timezone(timedelta(hours=7))
-STATUS_LABEL = {"menunggu_pembayaran": "Menunggu pembayaran", "dibayar": "Dibayar", "diproses": "Diproses",
-                "selesai": "Selesai", "batal": "Batal"}
-PAID = ("dibayar", "diproses", "selesai")
-
-
-class RawResponse:
-    def __init__(self, body, ctype, filename):
-        self.body, self.ctype, self.filename = body, ctype, filename
-
-
-def to_wib(iso):
-    return datetime.fromisoformat(iso).astimezone(WIB)
-
-
-def csv_safe(v):
-    # Cegah formula injection di Excel untuk teks dari pembeli.
-    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
-
-
-def csv_response(rows, filename):
-    buf = io.StringIO()
-    csv.writer(buf, delimiter=";", lineterminator="\r\n").writerows([[csv_safe(v) for v in r] for r in rows])
-    return RawResponse(("\ufeff" + buf.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", filename)
-
-
-def h_admin_export(c, req):
-    kind = req["query"].get("type", "orders")
-    month = req["query"].get("month", "")
-    if kind == "orders":
-        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
-            raise ApiError(400, "Format bulan harus YYYY-MM")
-        rows = [["No. Transaksi", "Tanggal (WIB)", "Pembeli", "WhatsApp", "Layanan", "Jumlah", "Satuan", "Tujuan",
-                 "Catatan", "Metode Bayar", "Status", "Total (Rp)"]]
-        total_all = total_paid = 0
-        for o in c.execute("SELECT * FROM orders ORDER BY id").fetchall():
-            t = to_wib(o["created_at"])
-            if t.strftime("%Y-%m") != month:
-                continue
-            rows.append([o["code"], t.strftime("%Y-%m-%d %H:%M"), o["buyer_name"], o["whatsapp"], o["product_name"], o["qty"],
-                         o["unit"], o["target"], o["note"], o["payment_method"].upper(), STATUS_LABEL.get(o["status"], o["status"]), o["total"]])
-            total_all += o["total"]
-            total_paid += o["total"] if o["status"] in PAID else 0
-        rows += [[], ["Jumlah pesanan", len(rows) - 1], ["Total nilai pesanan (Rp)", total_all],
-                 ["Pendapatan (dibayar/diproses/selesai) (Rp)", total_paid]]
-        return csv_response(rows, f"akszyn-pesanan-{month}.csv")
-    if kind == "monthly":
-        months = {}
-        for o in c.execute("SELECT status,total,created_at FROM orders").fetchall():
-            key = to_wib(o["created_at"]).strftime("%Y-%m")
-            m = months.setdefault(key, {"n": 0, "paid_n": 0, "done": 0, "cancel": 0, "pending": 0, "revenue": 0})
-            m["n"] += 1
-            if o["status"] in PAID:
-                m["paid_n"] += 1
-                m["revenue"] += o["total"]
-            m["done"] += o["status"] == "selesai"
-            m["cancel"] += o["status"] == "batal"
-            m["pending"] += o["status"] == "menunggu_pembayaran"
-        rows = [["Bulan", "Total Pesanan", "Pesanan Dibayar", "Selesai", "Menunggu", "Batal", "Pendapatan (Rp)", "Rata-rata per Pesanan Dibayar (Rp)"]]
-        for k in sorted(months, reverse=True):
-            m = months[k]
-            rows.append([k, m["n"], m["paid_n"], m["done"], m["pending"], m["cancel"], m["revenue"],
-                         m["revenue"] // m["paid_n"] if m["paid_n"] else 0])
-        rows += [[], ["Total pendapatan (Rp)", sum(m["revenue"] for m in months.values())]]
-        return csv_response(rows, f"akszyn-ringkasan-bulanan-{datetime.now(WIB):%Y%m%d}.csv")
-    raise ApiError(400, "Jenis laporan tidak valid")
-
-
 STATIC_ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html"}
 _db_lock = threading.Lock()
 _login_attempts = {}
@@ -116,7 +49,27 @@ DEFAULT_SETTINGS = {
         {"id": "bca", "name": "Bank BCA", "account": "1234567890", "holder": "Akszyn Store"},
         {"id": "bri", "name": "Bank BRI", "account": "0123456789012", "holder": "Akszyn Store"},
     ]),
+    "qris_image": "",
+    "testimonials": json.dumps([
+        {"name": "Rina A.", "role": "Pemilik online shop", "rating": 5,
+         "text": "Followers masuk bertahap, akun olshop saya jadi lebih dipercaya pembeli. Adminnya fast respon banget."},
+        {"name": "Dimas P.", "role": "Content creator", "rating": 5,
+         "text": "Views YouTube naik dan stabil, nggak drop. Harga paling masuk akal dibanding tempat lain."},
+        {"name": "Sari N.", "role": "Social media agency", "rating": 5,
+         "text": "Beli akun siap pakai buat campaign klien, langsung dikirim lengkap dengan datanya. Recommended."},
+    ]),
+    "faqs": json.dumps([
+        {"q": "Apakah layanan ini aman untuk akun saya?", "a": "Aman. Kami tidak pernah meminta password akun untuk layanan followers, likes, dan views — cukup username atau link postingan."},
+        {"q": "Berapa lama pesanan diproses?", "a": "Umumnya mulai 5–30 menit setelah pembayaran dikonfirmasi, dan selesai bertahap dalam 1–24 jam tergantung jumlah."},
+        {"q": "Bagaimana jika followers berkurang?", "a": "Layanan bergaransi isi ulang selama 30 hari. Hubungi CS dengan nomor transaksi untuk klaim garansi."},
+        {"q": "Metode pembayaran apa saja yang tersedia?", "a": "QRIS, DANA, OVO, GoPay, dan transfer bank. Detail nomor tujuan muncul setelah pesanan dibuat."},
+    ]),
 }
+UPLOAD_DIR = DATA_DIR / "uploads"
+MAX_BODY = 4 * 1024 * 1024
+MAX_JSON_BODY = 64 * 1024
+QRIS_MAX = 2 * 1024 * 1024
+IMAGE_TYPES = {b"\x89PNG\r\n\x1a\n": ("png", "image/png"), b"\xff\xd8\xff": ("jpg", "image/jpeg"), b"RIFF": ("webp", "image/webp")}
 
 
 def now_iso():
@@ -166,7 +119,17 @@ def init_db():
 
 def get_settings(c):
     s = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings")}
-    return {"wa_number": s.get("wa_number", ""), "payments": json.loads(s.get("payments", "[]"))}
+    return {"wa_number": s.get("wa_number", ""), "payments": json.loads(s.get("payments", "[]")),
+            "qris_image": s.get("qris_image", "")}
+
+
+def get_content(c):
+    s = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('testimonials','faqs')")}
+    return {"testimonials": json.loads(s.get("testimonials", "[]")), "faqs": json.loads(s.get("faqs", "[]"))}
+
+
+def set_setting(c, key, value):
+    c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
 
 def product_dict(r):
@@ -424,8 +387,8 @@ def h_admin_settings_save(c, req):
                       "holder": require_str(m, "holder", 1, 60, "Atas nama")})
     if len({m["id"] for m in clean}) != len(clean):
         raise ApiError(400, "Nama metode pembayaran tidak boleh kembar")
-    c.execute("UPDATE settings SET value=? WHERE key='wa_number'", (wa,))
-    c.execute("UPDATE settings SET value=? WHERE key='payments'", (json.dumps(clean),))
+    set_setting(c, "wa_number", wa)
+    set_setting(c, "payments", json.dumps(clean))
     return get_settings(c)
 
 
@@ -453,7 +416,7 @@ PAID = ("dibayar", "diproses", "selesai")
 
 
 class RawResponse:
-    def __init__(self, body, ctype, filename):
+    def __init__(self, body, ctype, filename=None):
         self.body, self.ctype, self.filename = body, ctype, filename
 
 
@@ -470,6 +433,100 @@ def csv_response(rows, filename):
     buf = io.StringIO()
     csv.writer(buf, delimiter=";", lineterminator="\r\n").writerows([[csv_safe(v) for v in r] for r in rows])
     return RawResponse(("\ufeff" + buf.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", filename)
+
+
+def h_content(c, req):
+    return get_content(c)
+
+
+def h_admin_content_save(c, req):
+    b = req["json"]
+    testi, faqs = b.get("testimonials"), b.get("faqs")
+    if not isinstance(testi, list) or len(testi) > 12 or not isinstance(faqs, list) or len(faqs) > 20:
+        raise ApiError(400, "Maksimal 12 testimoni dan 20 FAQ")
+    clean_t, clean_f = [], []
+    for t in testi:
+        if not isinstance(t, dict):
+            raise ApiError(400, "Testimoni tidak valid")
+        clean_t.append({"name": require_str(t, "name", 2, 40, "Nama testimoni"),
+                        "role": require_str(t, "role", 0, 50, "Keterangan testimoni"),
+                        "rating": require_int(t, "rating", 1, 5, "Rating"),
+                        "text": require_str(t, "text", 5, 300, "Isi testimoni")})
+    for f in faqs:
+        if not isinstance(f, dict):
+            raise ApiError(400, "FAQ tidak valid")
+        clean_f.append({"q": require_str(f, "q", 5, 150, "Pertanyaan FAQ"), "a": require_str(f, "a", 5, 600, "Jawaban FAQ")})
+    set_setting(c, "testimonials", json.dumps(clean_t))
+    set_setting(c, "faqs", json.dumps(clean_f))
+    return get_content(c)
+
+
+def qris_file():
+    return next((p for p in UPLOAD_DIR.glob("qris.*") if p.is_file()), None) if UPLOAD_DIR.exists() else None
+
+
+def h_qris_image(c, req):
+    f = qris_file()
+    if not f:
+        raise ApiError(404, "Gambar QRIS belum diunggah")
+    ctype = next(t for e, t in IMAGE_TYPES.values() if e == f.suffix[1:])
+    return RawResponse(f.read_bytes(), ctype)
+
+
+def h_admin_qris_upload(c, req):
+    m = re.fullmatch(r"data:image/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)", str(req["json"].get("image", "")))
+    if not m:
+        raise ApiError(400, "Format gambar harus PNG, JPG, atau WEBP")
+    try:
+        data = base64.b64decode(m.group(2), validate=False)
+    except ValueError:
+        raise ApiError(400, "Data gambar rusak")
+    if not data or len(data) > QRIS_MAX:
+        raise ApiError(400, "Ukuran gambar maksimal 2 MB")
+    kind = next((v for sig, v in IMAGE_TYPES.items() if data.startswith(sig)), None)
+    if not kind or (kind[0] == "webp" and data[8:12] != b"WEBP"):
+        raise ApiError(400, "File bukan gambar PNG/JPG/WEBP yang valid")
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    old = qris_file()
+    tmp = UPLOAD_DIR / f".qris.{kind[0]}.tmp"
+    tmp.write_bytes(data)
+    if old:
+        old.unlink()
+    tmp.replace(UPLOAD_DIR / f"qris.{kind[0]}")
+    set_setting(c, "qris_image", f"/api/qris-image?v={int(time.time())}")
+    return get_settings(c)
+
+
+def h_admin_qris_delete(c, req):
+    f = qris_file()
+    if f:
+        f.unlink()
+    set_setting(c, "qris_image", "")
+    return get_settings(c)
+
+
+def h_admin_revenue(c, req):
+    try:
+        n = min(max(int(req["query"].get("months", 12)), 1), 24)
+    except ValueError:
+        raise ApiError(400, "Parameter months harus angka")
+    now = datetime.now(WIB)
+    keys = []
+    y, mo = now.year, now.month
+    for _ in range(n):
+        keys.append(f"{y:04d}-{mo:02d}")
+        y, mo = (y - 1, 12) if mo == 1 else (y, mo - 1)
+    keys.reverse()
+    data = {k: {"month": k, "revenue": 0, "orders": 0, "paid_orders": 0} for k in keys}
+    for o in c.execute("SELECT status,total,created_at FROM orders").fetchall():
+        d = data.get(to_wib(o["created_at"]).strftime("%Y-%m"))
+        if not d:
+            continue
+        d["orders"] += 1
+        if o["status"] in PAID:
+            d["paid_orders"] += 1
+            d["revenue"] += o["total"]
+    return list(data.values())
 
 
 def h_admin_export(c, req):
@@ -531,6 +588,12 @@ ROUTES = {
     ("POST", "/api/admin/settings"): (h_admin_settings_save, True),
     ("POST", "/api/admin/password"): (h_admin_password, True),
     ("GET", "/api/admin/export"): (h_admin_export, True),
+    ("GET", "/api/content"): (h_content, False),
+    ("GET", "/api/qris-image"): (h_qris_image, False),
+    ("POST", "/api/admin/content"): (h_admin_content_save, True),
+    ("POST", "/api/admin/qris"): (h_admin_qris_upload, True),
+    ("POST", "/api/admin/qris/delete"): (h_admin_qris_delete, True),
+    ("GET", "/api/admin/revenue"): (h_admin_revenue, True),
 }
 DELETE_RE = re.compile(r"^/api/admin/products/(\d+)/delete$")
 
@@ -556,6 +619,8 @@ def handle(method, path, headers, body, ip="?"):
     if not route and not (m and method == "POST"):
         return json_response(404, {"error": "Endpoint tidak ditemukan"})
     if method == "POST":
+        if len(body) > (MAX_BODY if path == "/api/admin/qris" else MAX_JSON_BODY):
+            return json_response(413, {"error": "Body terlalu besar"})
         try:
             data = json.loads(body.decode("utf-8") or "{}")
         except (ValueError, UnicodeDecodeError):
@@ -574,8 +639,10 @@ def handle(method, path, headers, body, ip="?"):
     except ApiError as e:
         return json_response(e.status, {"error": e.message})
     if isinstance(result, RawResponse):
-        return 200, [("Content-Type", result.ctype), ("Cache-Control", "no-store"),
-                     ("Content-Disposition", f'attachment; filename="{result.filename}"')], result.body
+        hdrs = [("Content-Type", result.ctype), ("Cache-Control", "no-store")]
+        if result.filename:
+            hdrs.append(("Content-Disposition", f'attachment; filename="{result.filename}"'))
+        return 200, hdrs, result.body
     extra = [("Set-Cookie", req["set_cookie"])] if req["set_cookie"] else []
     return json_response(200, result, extra)
 
@@ -598,7 +665,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run(self, method):
         length = int(self.headers.get("Content-Length") or 0)
-        if length > 64 * 1024:
+        if length > MAX_BODY:
             status, headers, body = json_response(413, {"error": "Body terlalu besar"})
         else:
             body = self.rfile.read(length) if length else b""

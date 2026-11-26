@@ -110,6 +110,35 @@ tr.off td:last-child{opacity:1}
 .icon-btn{width:40px;height:38px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);cursor:pointer;display:grid;place-items:center;color:var(--pink);transition:background-color .2s}
 .icon-btn:hover{background:rgba(244,114,182,.14)}
 .muted{color:var(--muted);font-size:13px}
+.chart-box{position:relative}
+.chart-sum{display:flex;gap:22px;flex-wrap:wrap}
+.chart-sum div span{display:block;color:var(--muted);font-size:12px}
+.chart-sum div b{font-family:var(--head);font-size:18px}
+.seg{display:inline-flex;padding:4px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.seg button{border:0;background:transparent;color:var(--muted);font-weight:700;font-size:12.5px;padding:6px 12px;border-radius:999px;cursor:pointer;transition:background-color .2s,color .2s}
+.seg button.on{background:rgba(124,92,252,.28);color:var(--text)}
+.chart{position:relative;height:260px;margin-top:18px}
+.chart svg{width:100%;height:100%;overflow:visible}
+.chart .bar{transform-box:fill-box;transform-origin:50% 100%;animation:grow .8s var(--ease) both;cursor:pointer;transition:opacity .2s}
+.chart .bar:hover{opacity:.8}
+.chart .gl{stroke:rgba(255,255,255,.07)}
+.chart text{fill:#A9B1CF;font-size:11px;font-family:var(--body)}
+@keyframes grow{from{transform:scaleY(0)}}
+.tip{position:absolute;pointer-events:none;padding:8px 12px;border-radius:12px;background:#1b2042;border:1px solid var(--line);font-size:12.5px;white-space:nowrap;transform:translate(-50%,-110%);opacity:0;transition:opacity .15s}
+.tip.show{opacity:1}
+.tip b{display:block;font-size:14px}
+.qris-prev{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.qris-prev .ph{width:150px;height:150px;border-radius:14px;background:#fff;display:grid;place-items:center;overflow:hidden;flex:none}
+.qris-prev .ph img{width:100%;height:100%;object-fit:contain}
+.qris-prev .ph span{color:#6b7280;font-size:12px;text-align:center;padding:10px}
+.drop{border:1.5px dashed rgba(124,92,252,.5);border-radius:14px;padding:14px;text-align:center;color:var(--muted);font-size:13px;cursor:pointer;transition:background-color .2s,border-color .2s}
+.drop:hover,.drop.over{background:rgba(124,92,252,.1);border-color:var(--cyan)}
+.ed-item{position:relative;padding:14px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid var(--line);margin-bottom:10px;animation:up .35s var(--ease)}
+.ed-item .ed-acts{position:absolute;top:10px;right:10px;display:flex;gap:6px}
+.ed-item .ed-acts .icon-btn{width:32px;height:32px;color:var(--muted)}
+.ed-item .ed-acts .icon-btn.rm{color:var(--pink)}
+.ed-num{font-size:12px;font-weight:700;color:var(--cyan);margin-bottom:8px;display:block}
+textarea.inp{resize:vertical;min-height:70px}
 .report{background:linear-gradient(135deg,rgba(124,92,252,.12),rgba(34,211,238,.06));border-color:rgba(124,92,252,.3)}
 input[type=month].inp{color-scheme:dark}
 
@@ -126,6 +155,7 @@ input[type=month].inp{color-scheme:dark}
 .sw{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer}
 
 @media (max-width:1023px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}}
+@media (max-width:640px){.chart{height:220px}.chart text.xl{display:none}}
 @media (max-width:480px){
   .brand .wordmark,.who,.top-act .txt{display:none}
   .top-in{padding:10px 14px}.main{padding:18px 14px 50px}
@@ -153,6 +183,10 @@ input[type=month].inp{color-scheme:dark}
   <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></g></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 19V6m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 5v13m6-6-6 6-6-6"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></g></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 5h16v11H9l-5 4z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></g></symbol>
 </svg>
 
@@ -193,9 +227,24 @@ input[type=month].inp{color-scheme:dark}
       <div class="stat" style="--acc:#FBBF24"><div class="si"><svg class="ico"><use href="#i-clock"/></svg></div><span>Pesanan menunggu</span><b id="sPending" data-testid="stat-pending-orders">0</b></div>
     </div>
 
+    <div class="box chart-box" data-testid="revenue-chart-box">
+      <div class="box-head" style="margin-bottom:6px">
+        <div><h2>Grafik pendapatan</h2><p class="muted" style="margin:4px 0 0">Pesanan berstatus dibayar, diproses, dan selesai (WIB)</p></div>
+        <div class="seg" role="group" aria-label="Rentang grafik"><button type="button" data-range="6" data-testid="chart-range-6">6 bulan</button><button type="button" class="on" data-range="12" data-testid="chart-range-12">12 bulan</button></div>
+      </div>
+      <div class="chart-sum">
+        <div><span>Total periode</span><b id="cTotal" data-testid="chart-total">Rp 0</b></div>
+        <div><span>Bulan ini</span><b id="cThis" data-testid="chart-this-month">Rp 0</b></div>
+        <div><span>vs bulan lalu</span><b id="cDelta" data-testid="chart-delta">0%</b></div>
+      </div>
+      <div class="chart" id="chart" data-testid="revenue-chart"></div>
+      <div class="tip" id="cTip"></div>
+    </div>
+
     <nav class="tabs" role="tablist">
       <button class="tab on" data-tab="orders" data-testid="tab-orders"><svg class="ico"><use href="#i-list"/></svg>Pesanan</button>
       <button class="tab" data-tab="products" data-testid="tab-products"><svg class="ico"><use href="#i-box"/></svg>Produk</button>
+      <button class="tab" data-tab="content" data-testid="tab-content"><svg class="ico"><use href="#i-chat"/></svg>Testimoni & FAQ</button>
       <button class="tab" data-tab="settings" data-testid="tab-settings"><svg class="ico"><use href="#i-gear"/></svg>Pengaturan</button>
     </nav>
 
@@ -244,6 +293,23 @@ input[type=month].inp{color-scheme:dark}
       </div>
     </div>
 
+    <div class="view hidden" id="v-content">
+      <div class="split" style="grid-template-columns:1fr 1fr">
+        <div class="box">
+          <div class="box-head"><h2>Testimoni</h2><button type="button" class="btn btn-ghost btn-xs" id="addTestiBtn" data-testid="add-testimonial-btn"><svg class="ico"><use href="#i-plus"/></svg>Tambah</button></div>
+          <div id="testiRows" data-testid="testimonial-editor"></div>
+          <p class="muted" id="testiEmpty" style="display:none">Belum ada testimoni — bagian testimoni disembunyikan di katalog.</p>
+        </div>
+        <div class="box">
+          <div class="box-head"><h2>FAQ</h2><button type="button" class="btn btn-ghost btn-xs" id="addFaqBtn" data-testid="add-faq-btn"><svg class="ico"><use href="#i-plus"/></svg>Tambah</button></div>
+          <div id="faqRows" data-testid="faq-editor"></div>
+          <p class="muted" id="faqEmpty" style="display:none">Belum ada FAQ — bagian FAQ disembunyikan di katalog.</p>
+        </div>
+      </div>
+      <p class="err" id="contentErr" role="alert" data-testid="content-error"></p>
+      <button class="btn btn-primary" id="saveContentBtn" data-testid="save-content-btn">Simpan testimoni & FAQ</button>
+    </div>
+
     <div class="view hidden" id="v-settings">
       <div class="split">
         <form class="box" id="setForm" novalidate>
@@ -255,6 +321,21 @@ input[type=month].inp{color-scheme:dark}
           <p class="err" id="setErr" role="alert"></p>
           <button class="btn btn-primary" type="submit" data-testid="settings-save-btn">Simpan pengaturan</button>
         </form>
+        <div>
+        <div class="box" data-testid="qris-box">
+          <div class="box-head"><h2>Gambar QRIS resmi</h2></div>
+          <div class="qris-prev">
+            <div class="ph" id="qrisPh"><span>Belum ada QRIS — pembeli melihat gambar contoh</span></div>
+            <div style="flex:1;min-width:200px">
+              <label class="drop" id="qrisDrop" for="qrisFile" data-testid="qris-dropzone"><svg class="ico" style="margin:0 auto 6px;width:24px;height:24px"><use href="#i-image"/></svg>Klik atau seret gambar QRIS ke sini<br><small>PNG / JPG / WEBP, maks 2 MB</small></label>
+              <input type="file" id="qrisFile" accept="image/png,image/jpeg,image/webp" hidden data-testid="qris-file-input">
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+                <button type="button" class="btn btn-danger btn-xs hidden" id="qrisDel" data-testid="qris-delete-btn"><svg class="ico"><use href="#i-trash"/></svg>Hapus QRIS</button>
+              </div>
+              <p class="muted" style="margin:8px 0 0">Gambar langsung tampil di halaman pembayaran saat pembeli memilih QRIS.</p>
+            </div>
+          </div>
+        </div>
         <form class="box" id="pwForm" novalidate>
           <div class="box-head"><h2>Ganti password admin</h2></div>
           <div class="field"><label for="pwOld">Password lama</label><input class="inp" type="password" id="pwOld" autocomplete="current-password" data-testid="pw-old-input"></div>
@@ -263,6 +344,7 @@ input[type=month].inp{color-scheme:dark}
           <p class="err" id="pwErr" role="alert" data-testid="pw-error"></p>
           <button class="btn btn-primary" type="submit" data-testid="pw-save-btn"><svg class="ico"><use href="#i-lock"/></svg>Ganti password</button>
         </form>
+        </div>
       </div>
     </div>
   </main>
@@ -339,7 +421,7 @@ input[type=month].inp{color-scheme:dark}
   });
   $("#logoutBtn").addEventListener("click", function () { api("/api/logout", {}).catch(function () {}).then(showLogin); });
 
-  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); }
+  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); }
   function loadStats() {
     return api("/api/admin/stats").then(function (s) {
       $("#sOrders").textContent = fmt(s.total_orders); $("#sRevenue").textContent = rupiah(s.revenue);
@@ -391,14 +473,14 @@ input[type=month].inp{color-scheme:dark}
   $("#rMonth").addEventListener("change", function () { $("#exportOrdersBtn").lastChild.textContent = "Pesanan " + monthLabel(this.value); });
   function monthLabel(v) { if (!v) return "bulan ini"; var p = v.split("-"); return new Date(Number(p[0]), Number(p[1]) - 1, 1).toLocaleDateString("id-ID", {month:"long",year:"numeric"}); }
   $("#exportOrdersBtn").lastChild.textContent = "Pesanan " + monthLabel($("#rMonth").value);
-  $("#refreshBtn").addEventListener("click", function () { loadOrders(); loadStats(); toast("Data diperbarui"); });
+  $("#refreshBtn").addEventListener("click", function () { loadOrders(); loadStats(); loadChart(); toast("Data diperbarui"); });
   document.addEventListener("change", function (e) {
     var sel = e.target.closest(".js-status"); if (!sel) return;
     var id = Number(sel.dataset.id), prev = state.orders.filter(function (o) { return o.id === id; })[0];
     sel.disabled = true;
     api("/api/admin/orders/status", {id:id,status:sel.value}).then(function (d) {
       prev.status = d.status; sel.className = "inp inp-sm st st-" + d.status + " js-status"; toast("Status diubah: " + sel.options[sel.selectedIndex].text);
-      loadStats(); loadProducts();
+      loadStats(); loadProducts(); loadChart();
     }).catch(function (ex) { sel.value = prev.status; toast(ex.message, true); }).then(function () { sel.disabled = false; });
   });
 
@@ -445,7 +527,7 @@ input[type=month].inp{color-scheme:dark}
     else if (e.target.closest("[data-close]")) { closeProduct(); }
     else if ((b = e.target.closest(".tab"))) {
       $$(".tab").forEach(function (t) { t.classList.toggle("on", t === b); });
-      ["orders","products","settings"].forEach(function (v) { $("#v-" + v).classList.toggle("hidden", v !== b.dataset.tab); });
+      ["orders","products","content","settings"].forEach(function (v) { $("#v-" + v).classList.toggle("hidden", v !== b.dataset.tab); });
     } else if ((b = e.target.closest(".js-payrm"))) { b.closest(".pay-row").remove(); }
   });
 
@@ -485,7 +567,7 @@ input[type=month].inp{color-scheme:dark}
   }
   function loadSettings() {
     return api("/api/admin/settings").then(function (s) {
-      state.settings = s; $("#sWa").value = s.wa_number; $("#payRows").innerHTML = ""; s.payments.forEach(payRow);
+      state.settings = s; renderQris(); $("#sWa").value = s.wa_number; $("#payRows").innerHTML = ""; s.payments.forEach(payRow);
     }).catch(function () {});
   }
   $("#addPayBtn").addEventListener("click", function () { payRow({name:"",account:"",holder:"Akszyn Store"}); });
@@ -505,6 +587,121 @@ input[type=month].inp{color-scheme:dark}
     api("/api/admin/password", {old_password:$("#pwOld").value,new_password:$("#pwNew").value}).then(function () {
       $("#pwForm").reset(); toast("Password berhasil diganti");
     }).catch(function (ex) { err.textContent = ex.message; }).then(function () { busy(e.submitter, false); });
+  });
+
+  /* ---------- Grafik pendapatan ---------- */
+  var chartRange = 12;
+  var MONTHS = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+  function mLabel(k, full) { var p = k.split("-"); return full ? new Date(+p[0], +p[1] - 1, 1).toLocaleDateString("id-ID", {month:"long",year:"numeric"}) : MONTHS[+p[1] - 1] + " " + p[0].slice(2); }
+  function short(n) { return n >= 1e6 ? (n / 1e6).toLocaleString("id-ID", {maximumFractionDigits:1}) + " jt" : n >= 1e3 ? Math.round(n / 1e3) + " rb" : String(n); }
+  function niceMax(v) { if (v <= 0) return 100000; var p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+  function loadChart() { return api("/api/admin/revenue?months=" + chartRange).then(function (d) { state.revenue = d; renderChart(); }).catch(function () {}); }
+  function renderChart() {
+    var d = state.revenue || [], W = 1000, H = 260, L = 56, B = 28, T = 10, n = d.length;
+    var max = niceMax(Math.max.apply(null, d.map(function (x) { return x.revenue; }).concat([0])));
+    var cw = (W - L) / n, bw = Math.min(46, cw * .56), svg = "";
+    for (var i = 0; i <= 4; i++) { var y = T + (H - T - B) * i / 4; svg += '<line class="gl" x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '"/><text x="' + (L - 10) + '" y="' + (y + 4) + '" text-anchor="end">' + short(max * (4 - i) / 4) + "</text>"; }
+    d.forEach(function (m, i) {
+      var h = (H - T - B) * m.revenue / max, x = L + cw * i + (cw - bw) / 2, y = H - B - h, last = i === n - 1;
+      svg += '<rect class="bar" data-i="' + i + '" x="' + x + '" y="' + y + '" width="' + bw + '" height="' + Math.max(h, m.revenue ? 2 : 0) + '" rx="8" fill="url(' + (last ? "#barGrad2" : "#barGrad") + ')" style="animation-delay:' + (i * 40) + 'ms" data-testid="chart-bar-' + m.month + '"/>' +
+        '<rect data-i="' + i + '" class="hit" x="' + (L + cw * i) + '" y="' + T + '" width="' + cw + '" height="' + (H - T - B) + '" fill="transparent"/>' +
+        '<text class="' + (i % 2 && n > 6 ? "xl" : "") + '" x="' + (x + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + mLabel(m.month) + "</text>";
+    });
+    $("#chart").innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Grafik pendapatan per bulan"><defs>' +
+      '<linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7C5CFC"/><stop offset="1" stop-color="#7C5CFC" stop-opacity=".35"/></linearGradient>' +
+      '<linearGradient id="barGrad2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#22D3EE"/><stop offset="1" stop-color="#7C5CFC" stop-opacity=".5"/></linearGradient></defs>' + svg + "</svg>";
+    var total = d.reduce(function (s, m) { return s + m.revenue; }, 0), cur = n ? d[n - 1].revenue : 0, prev = n > 1 ? d[n - 2].revenue : 0;
+    $("#cTotal").textContent = rupiah(total); $("#cThis").textContent = rupiah(cur);
+    var delta = prev ? Math.round((cur - prev) / prev * 100) : (cur ? 100 : 0), el = $("#cDelta");
+    el.textContent = (delta > 0 ? "+" : "") + delta + "%"; el.style.color = delta > 0 ? "var(--green)" : delta < 0 ? "var(--pink)" : "var(--text)";
+  }
+  $("#chart").addEventListener("mousemove", function (e) {
+    var t = e.target.closest("[data-i]"), tip = $("#cTip"); if (!t) { tip.classList.remove("show"); return; }
+    var m = state.revenue[+t.dataset.i], box = $(".chart-box").getBoundingClientRect();
+    tip.innerHTML = mLabel(m.month, true) + "<b>" + rupiah(m.revenue) + "</b>" + m.paid_orders + " dibayar · " + m.orders + " pesanan";
+    tip.style.left = (e.clientX - box.left) + "px"; tip.style.top = (e.clientY - box.top - 8) + "px"; tip.classList.add("show");
+  });
+  $("#chart").addEventListener("mouseleave", function () { $("#cTip").classList.remove("show"); });
+  $$(".seg button").forEach(function (b) { b.addEventListener("click", function () {
+    $$(".seg button").forEach(function (x) { x.classList.toggle("on", x === b); }); chartRange = +b.dataset.range; loadChart();
+  }); });
+
+  /* ---------- QRIS ---------- */
+  function renderQris() {
+    var src = state.settings && state.settings.qris_image;
+    $("#qrisPh").innerHTML = src ? '<img src="' + esc(src) + '" alt="QRIS Akszyn Store" data-testid="qris-preview">' : "<span>Belum ada QRIS — pembeli melihat gambar contoh</span>";
+    $("#qrisDel").classList.toggle("hidden", !src);
+  }
+  function uploadQris(file) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast("Format harus PNG, JPG, atau WEBP", true); return; }
+    if (file.size > 2 * 1024 * 1024) { toast("Ukuran gambar maksimal 2 MB", true); return; }
+    var rd = new FileReader(), drop = $("#qrisDrop");
+    drop.style.opacity = ".5";
+    rd.onload = function () {
+      api("/api/admin/qris", {image:rd.result}).then(function (s) { state.settings = s; renderQris(); toast("QRIS berhasil diunggah"); })
+        .catch(function (ex) { toast(ex.message, true); }).then(function () { drop.style.opacity = ""; $("#qrisFile").value = ""; });
+    };
+    rd.readAsDataURL(file);
+  }
+  $("#qrisFile").addEventListener("change", function () { uploadQris(this.files[0]); });
+  ["dragenter","dragover"].forEach(function (ev) { $("#qrisDrop").addEventListener(ev, function (e) { e.preventDefault(); this.classList.add("over"); }); });
+  ["dragleave","drop"].forEach(function (ev) { $("#qrisDrop").addEventListener(ev, function (e) { e.preventDefault(); this.classList.remove("over"); }); });
+  $("#qrisDrop").addEventListener("drop", function (e) { uploadQris(e.dataTransfer.files[0]); });
+  $("#qrisDel").addEventListener("click", function () {
+    if (!confirm("Hapus gambar QRIS? Pembeli akan melihat gambar contoh.")) return;
+    api("/api/admin/qris/delete", {}).then(function (s) { state.settings = s; renderQris(); toast("QRIS dihapus"); }).catch(function (ex) { toast(ex.message, true); });
+  });
+
+  /* ---------- Testimoni & FAQ ---------- */
+  function edActs() { return '<div class="ed-acts"><button type="button" class="icon-btn js-mv" data-d="-1" aria-label="Naikkan"><svg class="ico"><use href="#i-up"/></svg></button><button type="button" class="icon-btn js-mv" data-d="1" aria-label="Turunkan"><svg class="ico"><use href="#i-down"/></svg></button><button type="button" class="icon-btn rm js-edrm" aria-label="Hapus" data-testid="editor-remove-btn"><svg class="ico"><use href="#i-trash"/></svg></button></div>'; }
+  function testiRow(t) {
+    var div = document.createElement("div"); div.className = "ed-item testi-item";
+    div.innerHTML = edActs() + '<span class="ed-num"></span><div class="grid3" style="grid-template-columns:1fr 1fr 90px">' +
+      '<div class="field"><label>Nama</label><input class="inp inp-sm" data-k="name" maxlength="40" value="' + esc(t.name) + '" data-testid="testi-name-input"></div>' +
+      '<div class="field"><label>Keterangan</label><input class="inp inp-sm" data-k="role" maxlength="50" value="' + esc(t.role) + '" placeholder="Pemilik online shop" data-testid="testi-role-input"></div>' +
+      '<div class="field"><label>Rating</label><select class="inp inp-sm" data-k="rating" data-testid="testi-rating-select">' + [5,4,3,2,1].map(function (r) { return '<option value="' + r + '"' + (r === t.rating ? " selected" : "") + ">" + r + "</option>"; }).join("") + "</select></div></div>" +
+      '<div class="field" style="margin:0"><label>Isi testimoni</label><textarea class="inp inp-sm" data-k="text" maxlength="300" data-testid="testi-text-input">' + esc(t.text) + "</textarea></div>";
+    $("#testiRows").appendChild(div); return div;
+  }
+  function faqRow(f) {
+    var div = document.createElement("div"); div.className = "ed-item faq-item";
+    div.innerHTML = edActs() + '<span class="ed-num"></span>' +
+      '<div class="field"><label>Pertanyaan</label><input class="inp inp-sm" data-k="q" maxlength="150" value="' + esc(f.q) + '" data-testid="faq-q-input"></div>' +
+      '<div class="field" style="margin:0"><label>Jawaban</label><textarea class="inp inp-sm" data-k="a" maxlength="600" data-testid="faq-a-input">' + esc(f.a) + "</textarea></div>";
+    $("#faqRows").appendChild(div); return div;
+  }
+  function renumber() {
+    $$(".testi-item").forEach(function (el, i) { el.querySelector(".ed-num").textContent = "Testimoni #" + (i + 1); });
+    $$(".faq-item").forEach(function (el, i) { el.querySelector(".ed-num").textContent = "FAQ #" + (i + 1); });
+    $("#testiEmpty").style.display = $$(".testi-item").length ? "none" : "block";
+    $("#faqEmpty").style.display = $$(".faq-item").length ? "none" : "block";
+    $("#addTestiBtn").disabled = $$(".testi-item").length >= 12; $("#addFaqBtn").disabled = $$(".faq-item").length >= 20;
+  }
+  function fillContent(d) {
+    $("#testiRows").innerHTML = ""; $("#faqRows").innerHTML = "";
+    d.testimonials.forEach(testiRow); d.faqs.forEach(faqRow); renumber();
+  }
+  function loadContent() { return api("/api/content").then(fillContent).catch(function () {}); }
+  $("#addTestiBtn").addEventListener("click", function () { testiRow({name:"",role:"",rating:5,text:""}).querySelector("input").focus(); renumber(); });
+  $("#addFaqBtn").addEventListener("click", function () { faqRow({q:"",a:""}).querySelector("input").focus(); renumber(); });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".js-edrm, .js-mv"); if (!b) return;
+    var item = b.closest(".ed-item");
+    if (b.classList.contains("js-edrm")) item.remove();
+    else if (b.dataset.d === "-1" && item.previousElementSibling) item.parentNode.insertBefore(item, item.previousElementSibling);
+    else if (b.dataset.d === "1" && item.nextElementSibling) item.parentNode.insertBefore(item.nextElementSibling, item);
+    renumber();
+  });
+  $("#saveContentBtn").addEventListener("click", function () {
+    var btn = this, val = function (el, k) { return el.querySelector("[data-k=" + k + "]").value.trim(); };
+    var body = {
+      testimonials: $$(".testi-item").map(function (el) { return {name:val(el, "name"),role:val(el, "role"),rating:Number(val(el, "rating")),text:val(el, "text")}; }),
+      faqs: $$(".faq-item").map(function (el) { return {q:val(el, "q"),a:val(el, "a")}; })
+    };
+    $("#contentErr").textContent = ""; busy(btn, true);
+    api("/api/admin/content", body).then(function (d) { fillContent(d); toast("Testimoni & FAQ disimpan, katalog langsung terbarui"); })
+      .catch(function (ex) { $("#contentErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
 
   // ripple klik
