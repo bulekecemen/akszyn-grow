@@ -25,7 +25,7 @@ async def app(scope, receive, send):
         if not msg.get("more_body") or len(body) > 64 * 1024:
             break
     headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
-    ip = headers.get("x-forwarded-for", "").split(",")[0].strip() or (scope.get("client") or ["?"])[0]
+    ip = headers.get("x-forwarded-for", "").split(",")[-1].strip() or (scope.get("client") or ["?"])[0]
     status, out_headers, out = await asyncio.to_thread(handle, scope["method"], scope["path"], headers, body, ip)
     await send({"type": "http.response.start", "status": status,
                 "headers": [(k.lower().encode(), v.encode()) for k, v in out_headers]})

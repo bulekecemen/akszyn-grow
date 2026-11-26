@@ -25,6 +25,8 @@ STATUSES = ["menunggu_pembayaran", "dibayar", "diproses", "selesai", "batal"]
 STATIC_ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html"}
 _db_lock = threading.Lock()
 _login_attempts = {}
+_order_attempts = {}
+UNPAID_TTL = 60 * 60 * 24
 
 DEFAULT_PRODUCTS = [
     ("Followers Instagram", "instagram", "followers", "Followers aktif bertahap, aman untuk akun bisnis & personal.", 15000, 1000, "followers", 100, 50000, 100, 1000000),
@@ -162,7 +164,20 @@ def h_public_stats(c, req):
     return {"products": products, "customers": 2400 + customers, "completed": 8700 + done}
 
 
+def expire_unpaid(c):
+    cutoff = datetime.fromtimestamp(time.time() - UNPAID_TTL, timezone.utc).isoformat(timespec="seconds")
+    for o in c.execute("SELECT id,qty,product_id FROM orders WHERE status='menunggu_pembayaran' AND created_at<?", (cutoff,)).fetchall():
+        c.execute("UPDATE products SET stock=stock+? WHERE id=?", (o["qty"], o["product_id"]))
+        c.execute("UPDATE orders SET status='batal', updated_at=? WHERE id=?", (now_iso(), o["id"]))
+
+
 def h_order(c, req):
+    ip = req["ip"]
+    recent = [t for t in _order_attempts.get(ip, []) if time.time() - t < 600]
+    if len(recent) >= 10:
+        raise ApiError(429, "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti")
+    _order_attempts[ip] = recent + [time.time()]
+    expire_unpaid(c)
     b = req["json"]
     pid = require_int(b, "product_id", 1, 10**9, "Produk")
     p = c.execute("SELECT * FROM products WHERE id=? AND active=1", (pid,)).fetchone()
@@ -185,7 +200,7 @@ def h_order(c, req):
     if pm not in methods:
         raise ApiError(400, "Metode pembayaran tidak valid")
     total = calc_total(p["price"], p["price_per"], qty)
-    code = "AKZ-" + datetime.now().strftime("%y%m%d") + "-" + secrets.token_hex(3).upper()
+    code = "AKZ-" + datetime.now(timezone.utc).strftime("%y%m%d") + "-" + secrets.token_hex(3).upper()
     ts = now_iso()
     c.execute("UPDATE products SET stock=stock-? WHERE id=?", (qty, pid))
     c.execute(
@@ -253,6 +268,7 @@ def h_admin_stats(c, req):
 
 
 def h_admin_orders(c, req):
+    expire_unpaid(c)
     rows = c.execute("SELECT * FROM orders ORDER BY id DESC LIMIT 500").fetchall()
     return [{k: r[k] for k in r.keys()} for r in rows]
 

@@ -1,0 +1,42 @@
+{
+  "summary": "Full backend (30 pytest cases, all pass) + frontend Playwright testing of Akszyn Store (catalog, filters, order modal, totals, validation, payment success view, WA links, mobile nav, admin login/stats/orders status/products CRUD/activate-deactivate/settings/password/logout). All requested features work. Found 1 minor UI bug (mobile nav 'Pesan Sekarang' CTA never visible) and a few security/business-logic code review concerns.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/order", "issue": "Stock is decremented on unauthenticated order creation with no rate limit and no expiry of unpaid orders; anyone can spam orders and exhaust limited-stock products (Akun Siap Pakai stock 25, Akun Premium 40). Consider reserving stock only on 'dibayar', or auto-cancel unpaid orders after N hours + per-IP rate limit."},
+      {"endpoint": "POST /api/login", "issue": "Brute-force limiter keyed on first X-Forwarded-For value (backend/server.py line 28) which is client-controlled; attacker can rotate a fake XFF header to bypass the 8-attempts/5min limit. Use the last (ingress-appended) XFF hop or scope.client."},
+      {"endpoint": "POST /api/order", "issue": "Order code date uses local datetime.now() while created_at uses UTC; can mismatch around midnight. Minor."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Mobile nav menu (index.html)", "issue": "'Pesan Sekarang' mobile CTA inside nav menu is never displayed on <=860px. CSS rule `.nav-links .m-cta{display:none}` (line 301) is declared AFTER the @media(max-width:860px) rule `.nav-links .m-cta{display:block}` (line 298) with same specificity, so it always wins. Move line 301 above the media query (or delete it, since line 302 already hides it on desktop).", "selector": "[data-testid='nav-mobile-order']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Catalog hero @390px", "issues": ["Floating WA button overlaps the 'Cara Pesan' hero CTA button on mobile (bottom-right)."]},
+      {"screen": "Order modal", "issues": ["Native number spinner arrows shown in qty input alongside custom +/- buttons (hide with -webkit-appearance/appearance:textfield).", "Product select text truncated on 390px ('Views YouTube — Rp 20.000/1.00')."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_akszyn_api.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Fix CSS order so .m-cta 'Pesan Sekarang' shows in the mobile nav menu",
+    "Harden login rate limiting IP source (don't trust first X-Forwarded-For entry)",
+    "Consider protecting stock from unpaid-order spam (rate limit /api/order, expire unpaid orders or reserve stock on payment)",
+    "Optional: avoid WA float overlapping hero CTA on mobile; hide native number spinner in qty input"
+  ],
+  "critical_code_review_comments": [
+    "index.html is 838 lines (>700) – consider splitting CSS/JS into /assets files",
+    "No endpoint to delete orders or hard-delete products, so test/junk data can only be cancelled/deactivated (and still counts in 'Total pesanan')",
+    "Password change correctly invalidates other sessions (keeps current) – good; note this logs out other admin tabs",
+    "Admin page logs a 401 console error on load from GET /api/me before login (expected/benign)"
+  ],
+  "updated_files": ["/app/backend/tests/test_akszyn_api.py"],
+  "success_rate": {"backend": "100%", "frontend": "97% (1 minor UI bug)"},
+  "seed_data_creation": "No seed scripts run. Test data created (cannot be hard-deleted, no API): orders with buyer_name TEST_Buyer / TEST_UI Buyer / all set to status 'batal' (stock restored); products 'TEST_Produk API' (x3 across runs) and 'TEST_UI Produk' left deactivated. Settings (wa_number + payments) restored to original. Admin password restored to admin123 (verified login 200). Non-test order 'Budi' (id 1) untouched.",
+  "test_credentials": "admin / admin123 (from /app/memory/test_credentials.md) – verified working at end",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `cd /app/backend && python -m pytest tests/test_akszyn_api.py -q` (works with configured xdist -n 2). Password test changes admin pwd to TestPass999 and restores admin123 in finally; it invalidates other sessions, so the module fixture re-logs in for cleanup. Each run adds 2 TEST orders (auto-cancelled) and 1 deactivated TEST product. Login limiter is 8 failures/5min per IP - avoid many wrong-password attempts.",
+  "rca of the issue": "Mobile CTA: CSS cascade – later non-media rule with equal specificity overrides earlier media-query rule."
+}

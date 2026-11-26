@@ -1,0 +1,24 @@
+# Akszyn Store — PRD
+
+## Original problem statement
+Website penjualan layanan digital "Akszyn Store" (followers, likes, views, akun siap pakai). HTML+CSS+JS vanilla frontend (index.html, admin.html), Python stdlib backend (app.py: http.server + sqlite3, data/toko.db), README. Logo SVG mark "A" + pulse line gradient #7C5CFC→#22D3EE, wordmark Sora; favicon PNG/SVG. Katalog (glass pill navbar, hero, 6 kartu, modal pesanan + localStorage fallback, 3 langkah, testimoni, FAQ, WA float, footer). Admin (login PBKDF2 + cookie HttpOnly SameSite=Lax, stats, orders status, products CRUD, 401 protection). Payment manual QRIS/DANA/OVO/Bank + README Midtrans/Xendit/Stripe. Extras: click/scroll/nav/CS animations, add product, change admin password, tidy product list.
+
+## User choices
+- Payment: manual instructions + WhatsApp confirmation
+- Payment accounts: sample data, editable in admin
+
+## Architecture
+- /app/akszyn/{index.html, admin.html, app.py, README.md, assets/, tools/make_logo_png.py, data/toko.db}
+- Preview: frontend supervisor runs `python3 ../akszyn/app.py` (PORT=3000) for pages; /api → backend/server.py (ASGI adapter calling app.handle) on 8001; shared SQLite.
+- Standalone: `python3 app.py` → port 8000.
+
+## Implemented (2026-06)
+- All API endpoints + /api/settings, /api/stats, /api/admin/products (GET), /api/admin/settings, /api/admin/password
+- Login rate-limit, order rate-limit (10/10min/IP), auto-cancel unpaid orders after 24h (stock restored)
+- Catalog with category filters, order modal, payment instructions view, sample QRIS, WA links
+- Admin: stats, order search/filter/status, product inline edit/edit modal/add/deactivate/activate, payment methods & WA settings, change password
+- Tested: backend 100%, frontend all flows pass (iteration_1)
+
+## Backlog
+- P1: real payment gateway (Midtrans/Xendit), upload QRIS image from admin
+- P2: order export CSV, editable testimonials/FAQ from admin, order tracking page for buyers

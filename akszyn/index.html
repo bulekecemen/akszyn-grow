@@ -237,7 +237,8 @@ select.inp option{background:#141831}
 textarea.inp{resize:vertical;min-height:70px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .qty{display:flex;align-items:stretch;gap:8px}
-.qty .inp{text-align:center;font-weight:700}
+.qty .inp{text-align:center;font-weight:700;-moz-appearance:textfield;appearance:textfield}
+.qty .inp::-webkit-outer-spin-button,.qty .inp::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .qbtn{width:46px;flex:none;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);cursor:pointer;font-size:20px;font-weight:700;transition:background-color .2s,transform .2s}
 .qbtn:hover{background:rgba(255,255,255,.1)}.qbtn:active{transform:scale(.92)}
 .hint{font-size:12.5px;color:var(--muted)}
@@ -287,6 +288,8 @@ textarea.inp{resize:vertical;min-height:70px}
   .foot{grid-template-columns:1fr 1fr}
   .foot>div:first-child{grid-column:1/-1}
 }
+@media (min-width:861px){.nav-links .m-cta{display:none}}
+.nav-links .m-cta{display:none}
 @media (max-width:860px){
   .nav{flex-wrap:wrap;border-radius:26px}
   .nav-toggle{display:inline-flex}
@@ -298,8 +301,6 @@ textarea.inp{resize:vertical;min-height:70px}
   .nav-links .m-cta{display:block}
   .steps{grid-template-columns:1fr}
 }
-.nav-links .m-cta{display:none}
-@media (min-width:861px){.nav-links .m-cta{display:none!important}}
 @media (max-width:640px){.testi{grid-template-columns:1fr}.band{padding:32px 24px}}
 @media (max-width:480px){
   .wrap{width:calc(100% - 28px)}
@@ -316,6 +317,8 @@ textarea.inp{resize:vertical;min-height:70px}
   .foot{grid-template-columns:1fr}
   .qris{flex-direction:column;text-align:center}
   .wa-tip{display:none}
+  .wa-float{right:14px;bottom:14px}.wa-btn{width:52px;height:52px}.wa-btn svg{width:26px;height:26px}
+  .hero-ctas{padding-right:0}
   .m-body{padding:18px 18px 22px}.m-head{padding:16px 18px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -656,7 +659,7 @@ textarea.inp{resize:vertical;min-height:70px}
   var modal = $("#orderModal"), lastFocus = null, formHTML = $("#mBody").innerHTML;
   function fillProductSelect() {
     var sel = $("#fProduct"); if (!sel) return;
-    sel.innerHTML = state.products.filter(function (p) { return p.stock > 0; }).map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + " — " + rupiah(p.price) + (p.price_per > 1 ? "/" + fmt(p.price_per) : "") + "</option>"; }).join("");
+    sel.innerHTML = state.products.filter(function (p) { return p.stock > 0; }).map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + "</option>"; }).join("");
   }
   function renderPayOpts() {
     var box = $("#payOpts"); if (!box) return;
