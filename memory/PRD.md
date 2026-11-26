@@ -17,8 +17,9 @@ Website penjualan layanan digital "Akszyn Store" (followers, likes, views, akun 
 - Login rate-limit, order rate-limit (10/10min/IP), auto-cancel unpaid orders after 24h (stock restored)
 - Catalog with category filters, order modal, payment instructions view, sample QRIS, WA links
 - Admin: stats, order search/filter/status, product inline edit/edit modal/add/deactivate/activate, payment methods & WA settings, change password
+- Export laporan CSV (pesanan per bulan WIB + ringkasan pendapatan per bulan), anti formula-injection
 - Tested: backend 100%, frontend all flows pass (iteration_1)
 
 ## Backlog
 - P1: real payment gateway (Midtrans/Xendit), upload QRIS image from admin
-- P2: order export CSV, editable testimonials/FAQ from admin, order tracking page for buyers
+- P2: editable testimonials/FAQ from admin, order tracking page for buyers

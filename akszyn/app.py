@@ -92,7 +92,7 @@ def h_admin_export(c, req):
     raise ApiError(400, "Jenis laporan tidak valid")
 
 
-ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html"}
+STATIC_ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html"}
 _db_lock = threading.Lock()
 _login_attempts = {}
 _order_attempts = {}
