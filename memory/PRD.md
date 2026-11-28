@@ -28,3 +28,7 @@ Website penjualan layanan digital "Akszyn Store" (followers, likes, views, akun 
 ## Backlog
 - P1: real payment gateway (Midtrans/Xendit)
 - P2: order tracking page for buyers
+
+## SMM Panel CLI (2026-11)
+- /app/smm_panel/: smm_panel.py (requests, multipart/form-data, menu 0-8, dry-run, orders.json), config.example.json, config.json (placeholder), comments.txt, README.md, tests/test_mock_api.py (mocked API)
+- Not tested against real API (credentials not provided)
