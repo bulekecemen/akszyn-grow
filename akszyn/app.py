@@ -1359,6 +1359,12 @@ def h_order_track(req):
             "pay_url": o["pay_url"] if o["status"] == "menunggu_pembayaran" else "", "paid_at": o["paid_at"]}
 
 
+def qty_kind(text):
+    t = str(text or "").lower()
+    return next((v for k, v in (("follower", "followers"), ("subscriber", "followers"), ("member", "followers"), ("like", "likes"),
+                                 ("view", "views"), ("comment", "comment"), ("komen", "comment")) if k in t), None)
+
+
 def guess_kind(cat, name):
     t = f"{cat} {name}".lower()
     for k in ("comment", "komen"):
@@ -1621,7 +1627,7 @@ def smm_sync_catalog(creds=None):
         rows = {r["smm_service_id"]: r for r in c.execute("SELECT id,smm_service_id,smm_auto FROM products WHERE smm_service_id<>''")}
         for sv in data:
             sid = re.sub(r"\D", "", str(sv.get("id") or ""))
-            if not sid or sid in seen:
+            if not sid or sid in seen or str(sv.get("tipe_menu") or "1") not in ("1", "2"):
                 continue
             seen.add(sid)
             try:
@@ -1629,11 +1635,12 @@ def smm_sync_catalog(creds=None):
                 mn, mx = max(1, int(float(sv.get("min") or 1))), max(1, int(float(sv.get("max") or 1)))
             except ValueError:
                 continue
+            menu = str(sv.get("tipe_menu") or "1")
             name, cat = str(sv.get("name") or f"Layanan {sid}")[:80], str(sv.get("category") or "Lainnya")[:120]
-            kind = guess_kind(cat, name)
-            komen = kind == "comment"
+            komen = menu == "2"
+            kind = "comment" if komen else (qty_kind(name) or qty_kind(cat) or "lainnya")
             price = -(-cost * (100 + markup) // 10000) * 100
-            unit = "komentar" if komen else (kind if kind != "lainnya" else "unit")
+            unit = "komentar" if kind == "comment" else (kind if kind != "lainnya" else "unit")
             plat = detect_platform(sv.get("tipe_logo"), cat, name)
             desc = htmllib.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?i)<br\s*/?>", "\n", str(sv.get("note") or ""))))
             desc = re.sub(r"\n\s*\n+", "\n", desc).strip()[:240] or cat
