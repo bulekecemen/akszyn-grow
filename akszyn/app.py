@@ -906,7 +906,7 @@ def h_admin_revenue(c, req):
         keys.append(f"{y:04d}-{mo:02d}")
         y, mo = (y - 1, 12) if mo == 1 else (y, mo - 1)
     keys.reverse()
-    data = {k: {"month": k, "revenue": 0, "cost": 0, "profit": 0, "orders": 0, "paid_orders": 0} for k in keys}
+    data = {k: {"month": k, "revenue": 0, "cost": 0, "profit": 0, "orders": 0, "paid_orders": 0, "uncosted": 0} for k in keys}
     for o in c.execute("SELECT status,total,cost,created_at FROM orders").fetchall():
         d = data.get(to_wib(o["created_at"]).strftime("%Y-%m"))
         if not d:
@@ -916,6 +916,7 @@ def h_admin_revenue(c, req):
             d["paid_orders"] += 1
             d["revenue"] += o["total"]
             d["cost"] += o["cost"]
+            d["uncosted"] += not o["cost"]
             d["profit"] += o["total"] - o["cost"]
     return list(data.values())
 
@@ -1228,7 +1229,10 @@ def h_order_track(req):
             pass
         with _db_lock, db() as c:
             o = c.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
-    remains = int(o["smm_remains"]) if o["smm_remains"].isdigit() else None
+    try:
+        remains = max(0, int(float(o["smm_remains"]))) if o["smm_remains"] else None
+    except ValueError:
+        remains = None
     delivered = o["qty"] if o["status"] == "selesai" else (max(0, o["qty"] - remains) if remains is not None and o["smm_order_id"] else None)
     return {"code": o["code"], "product_name": o["product_name"], "qty": o["qty"], "unit": o["unit"], "total": o["total"],
             "target": o["target"], "status": o["status"], "status_label": STATUS_LABEL.get(o["status"], o["status"]),

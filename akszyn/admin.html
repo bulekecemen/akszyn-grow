@@ -353,6 +353,7 @@ tr.fresh{animation:fresh 2.4s ease}
         <div><span>Margin</span><b id="cMargin" data-testid="chart-margin">—</b></div>
       </div>
       <div class="chart" id="chart" data-testid="revenue-chart"></div>
+      <p class="muted" id="cUncosted" style="margin:8px 0 0;font-size:12.5px" hidden data-testid="chart-uncosted-hint"></p>
       <div class="legend"><span><i style="background:#7C5CFC"></i>Pendapatan</span><span><i style="background:#34D399;border-radius:50%"></i>Laba bersih</span></div>
       <div class="tip" id="cTip"></div>
     </div>
@@ -847,6 +848,8 @@ tr.fresh{animation:fresh 2.4s ease}
     var total = d.reduce(function (s, m) { return s + m.revenue; }, 0), cur = n ? d[n - 1].revenue : 0, prev = n > 1 ? d[n - 2].revenue : 0;
     $("#cTotal").textContent = rupiah(total); $("#cThis").textContent = rupiah(cur);
     $("#cMargin").textContent = total ? Math.round(ptot * 100 / total) + "%" : "—";
+    var unc = d.reduce(function (s, m) { return s + (m.uncosted || 0); }, 0);
+    $("#cUncosted").hidden = !unc; $("#cUncosted").textContent = unc + " pesanan dibayar belum punya harga modal (produk manual), jadi dihitung laba penuh. Isi \"Harga modal panel\" di produk agar laba akurat.";
     var delta = prev ? Math.round((cur - prev) / prev * 100) : 0, el = $("#cDelta");
     el.textContent = prev ? (delta > 0 ? "+" : "") + delta + "%" : cur ? "Baru" : "—";
     el.style.color = (prev ? delta > 0 : cur > 0) ? "var(--green)" : delta < 0 ? "var(--pink)" : "var(--text)";

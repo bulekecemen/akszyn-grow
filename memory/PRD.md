@@ -33,3 +33,5 @@ Website penjualan layanan digital "Akszyn Store" (followers, likes, views, akun 
 - /app/smm_panel/: smm_panel.py (requests, multipart/form-data, menu 0-8, dry-run, orders.json), config.example.json, config.json (placeholder), comments.txt, README.md, tests/test_mock_api.py (mocked API)
 - Not tested against real API (credentials not provided)
 - Integrasi pusatpanelsmm.com di toko (2026-11): impor layanan + markup, perbarui harga tertaut, teruskan otomatis saat Dibayar (thread latar, klaim atomik), status otomatis Success→Selesai/Canceled→Batal, produk tipe komen. Endpoint aktif api/json.php (api.json.php 404). Belum diuji dengan kunci asli.
+- 2026-11-28: Peringatan saldo panel (banner dashboard: low/critical, cek ulang, batas di Pengaturan; worker cek saldo tiap 10 mnt & setelah order), halaman /lacak (lacak.html, POST /api/order/track kode+WA, timeline + progres dari panel, auto-refresh 60s), laba bersih per bulan (orders.cost snapshot, /api/admin/revenue cost/profit/uncosted, garis laba di grafik, CSV bulanan modal & laba). Teruji iteration_7 (backend 16/16).
+  Catatan: DB berisi kunci API panel ASLI pemilik (saldo Rp 0) — jangan uji order nyata.

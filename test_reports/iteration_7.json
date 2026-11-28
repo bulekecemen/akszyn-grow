@@ -1,0 +1,37 @@
+{
+  "summary": "Tested the 3 new features (Lacak Pesanan, Laporan Keuntungan, Peringatan Saldo Panel) through the public URL, both API and UI. Backend: 16/16 pytest pass. Order cost is stored as smm_cost*qty/1000. The revenue cost/profit numbers are correct; only dibayar/diproses/selesai count and batal is excluded. The monthly CSV has the 'Modal Panel (Rp)' and 'Laba Bersih (Rp)' columns. /api/order/track handles case-insensitive codes and +62 WhatsApp formatting, returns 404 for a wrong code or WA, 400 for a bad format and 429 after 40 calls in 10 minutes, and does not expose cost, whatsapp, buyer_name, smm_order_id or note. The balance levels low, ok and critical were checked by temporarily overriding the cached smm_balance. Saving balance_min keeps the masked keys, and -5 is rejected with 400. The balance endpoints and revenue return 401 when not logged in. UI: everything on /lacak works (empty, invalid, wrong-WA and selesai/batal/menunggu/diproses states, Perbarui, the Tanya CS link, ?code= + localStorage auto-load, mobile 390 with no overflow). Catalog: nav and footer links work, order-track-link appears after creating an order and auto-loads the order on /lacak. Admin: the critical banner shows 'habis' at Rp 0. 'Cek ulang saldo' shows the toast 'Saldo panel: Rp 0'. 'Atur batas' opens Pengaturan with smm-balance-min-input focused. The low banner (amber) shows at 30000 < 50000 and hides after saving balance_min 20000 from the UI. The chart shows the profit line and its summaries, and the tooltip shows Modal panel and Laba. Found 2 minor frontend bugs; no critical issues.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/admin/revenue + dashboard margin", "issue": "Orders for products with smm_cost=0 (e.g. the owner's existing 'Followers Instagram' order, Rp 15.000) count as 100% profit, so margin is overstated (81% shown). Consider flagging products without a cost price or showing a 'modal belum diisi' hint."},
+      {"endpoint": "/api/order/track", "issue": "smm_remains is parsed with str.isdigit(), so values like '12.0' or '-1' from the panel give delivered/progress null (shown as an indeterminate bar). Low risk."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "lacak.html Tanya CS button", "issue": "Race condition: when /lacak auto-loads (?code= + localStorage, e.g. from order-track-link or a reload), render() can run before the /api/settings fetch has set state.wa, so the 'Tanya CS' button is missing (reproduced: track-wa-cs-btn count 0 on the ?code= auto-load; it appears on a manual lookup). Fix: wait for the settings promise before the first lookup, or re-render or inject the button when the settings arrive.", "selector": "[data-testid='track-wa-cs-btn']", "priority": "LOW"},
+      {"component": "lacak.html error after previous result", "issue": "When a lookup fails after an earlier successful one, the old result card (another order's code and status) stays shown next to the error 'Pesanan tidak ditemukan'. This is confusing. Clear #out (show the empty state) on error for non-silent lookups.", "selector": "[data-testid='track-result']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_akszyn_track_profit_balance.py", "/app/backend/tests/ui_setup_iter7.py", "/app/test_reports/pytest/pytest_iter7.xml"],
+  "action_items": [
+    "lacak.html: make sure the Tanya CS button renders on auto-load (wait for /api/settings, or re-render when it arrives)",
+    "lacak.html: clear the previous result card when a new non-silent lookup fails",
+    "Optional: surface products with smm_cost=0 in the profit report so margin is not overstated",
+    "WARNING: the old suite /app/backend/tests/test_akszyn_smm.py teardown runs UPDATE settings SET value='' for smm_api_key/smm_secret_key, and its tests link real service ID 52532 and mark orders dibayar with auto_forward. It would WIPE THE OWNER'S REAL KEYS and could place real panel orders. Do not run it now that real keys are configured; change it to save and restore the keys and skip when real keys are present."
+  ],
+  "critical_code_review_comments": [
+    "test_akszyn_smm.py is destructive with real credentials (see action items). I did not run it.",
+    "h_order_track calls smm_check synchronously (a panel HTTP call) from a public endpoint. This is bounded by the 60s staleness check and the 40/10min per-IP limit, which is acceptable. The lacak auto-refresh every 60s uses about 10 of the 40 calls per 10 minutes per tab.",
+    "The cost backfill migration uses the product's current smm_cost for historic orders. This is fine, but it is approximate if prices changed.",
+    "app.py is 1497 lines and admin.html/index.html are over 1100 lines. Consider splitting."
+  ],
+  "updated_files": ["/app/backend/tests/test_akszyn_track_profit_balance.py", "/app/backend/tests/ui_setup_iter7.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "95% (all flows pass; 2 minor UI bugs)"},
+  "seed_data_creation": "Created TEST_Profit Produk / TEST_UI Profit (smm_service_id empty, smm_cost 10000) and TEST_ orders (qris), including 1 order placed from the catalog UI. All were deleted by id; 0 TEST_ products or orders remain. The SMM keys, auto_forward/auto_status, markup and interval were not changed. balance_min was restored to 50000 and the cached smm_balance to 0. No real panel orders were placed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The real pusatpanelsmm keys are in the DB (balance Rp 0, so level=critical). Never run test_akszyn_smm.py. Run 'sudo supervisorctl restart backend' before suites (in-memory rate limits; track is limited to 40/10min, order to 10/10min) and run with -n 0. The new suite test_akszyn_track_profit_balance.py is safe: it only creates unlinked TEST_ products and cleans up by id. To test the 'low' level, temporarily set settings.smm_balance via sqlite3 in Python, then restore it."
+}

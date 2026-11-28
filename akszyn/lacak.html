@@ -142,7 +142,7 @@ h1{font-size:clamp(36px,5vw,56px);font-weight:800;margin:18px 0 14px}
   function fmt(n) { return Number(n || 0).toLocaleString("id-ID"); }
   function rupiah(n) { return "Rp " + fmt(n); }
   function when(iso) { return iso ? new Date(iso).toLocaleString("id-ID", {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) + " WIB" : "-"; }
-  fetch("/api/settings").then(function (r) { return r.json(); }).then(function (s) { state.wa = s.wa_number || ""; }).catch(function () {});
+  var ready = fetch("/api/settings").then(function (r) { return r.json(); }).then(function (s) { state.wa = s.wa_number || ""; }).catch(function () {});
 
   function timeline(o) {
     var idx = o.steps.indexOf(o.status);
@@ -190,12 +190,16 @@ h1{font-size:clamp(36px,5vw,56px);font-weight:800;margin:18px 0 14px}
     if (btn) { btn.disabled = true; var ic = btn.querySelector(".ico"); if (ic) ic.classList.add("spin"); }
     fetch("/api/order/track", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({code:code, whatsapp:wa})})
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || "Gagal memuat"); return d; }); })
+      .then(function (o) { return ready.then(function () { return o; }); })
       .then(function (o) {
         try { localStorage.setItem("akz_track", JSON.stringify({code:code, wa:wa})); } catch (e) {}
         history.replaceState(null, "", "/lacak?code=" + encodeURIComponent(code));
         render(o);
       })
-      .catch(function (e) { $("#tErr").textContent = e.message; if (!silent) { clearTimeout(state.timer); } })
+      .catch(function (e) {
+        $("#tErr").textContent = e.message;
+        if (!silent) { clearTimeout(state.timer); $("#out").innerHTML = '<div class="card empty" data-testid="track-empty"><div><svg><use href="#i-box"/></svg><p style="margin:0">Hasil pelacakan akan tampil di sini.</p></div></div>'; }
+      })
       .then(function () { if (btn && document.body.contains(btn)) { btn.disabled = false; var ic = btn.querySelector(".ico"); if (ic) ic.classList.remove("spin"); } });
   }
   $("#trackForm").addEventListener("submit", function (e) { e.preventDefault(); lookup(false); });
