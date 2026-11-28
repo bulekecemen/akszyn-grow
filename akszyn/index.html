@@ -458,6 +458,7 @@ textarea.inp{resize:vertical;min-height:70px}
       <li><a href="#testimoni" data-testid="nav-link-testimoni">Testimoni</a></li>
       <li><a href="#faq" data-testid="nav-link-faq">FAQ</a></li>
       <li><a href="#" class="js-proof-open" data-testid="nav-link-proof">Kirim Bukti</a></li>
+      <li><a href="/lacak" data-testid="nav-link-track">Lacak Pesanan</a></li>
       <li class="m-cta"><a href="#layanan" data-testid="nav-mobile-order">Pesan Sekarang</a></li>
     </ul>
     <a href="#layanan" class="btn btn-primary btn-sm nav-cta" data-testid="nav-order-btn"><svg class="ico"><use href="#i-cart"/></svg>Pesan Sekarang</a>
@@ -592,6 +593,7 @@ textarea.inp{resize:vertical;min-height:70px}
         <ul>
           <li><svg class="ico" style="width:17px;height:17px"><use href="#i-wa"/></svg><a href="#" class="js-wa" id="footWa" data-testid="footer-wa">+62 812-3456-7890</a></li>
           <li><svg class="ico" style="width:17px;height:17px"><use href="#i-send"/></svg><a href="#" class="js-proof-open" data-testid="footer-proof-link">Kirim bukti transfer</a></li>
+          <li><svg class="ico" style="width:17px;height:17px"><use href="#i-clock"/></svg><a href="/lacak" data-testid="footer-track-link">Lacak status pesanan</a></li>
           <li><svg class="ico" style="width:17px;height:17px"><use href="#i-mail"/></svg><a href="mailto:halo@akszynstore.id">halo@akszynstore.id</a></li>
           <li><svg class="ico" style="width:17px;height:17px"><use href="#i-clock"/></svg>Setiap hari, 08.00–23.00 WIB</li>
         </ul>
@@ -1041,7 +1043,7 @@ textarea.inp{resize:vertical;min-height:70px}
   }
   function showPayment(o, local) {
     var pm = o.payment, isQris = pm.id === "qris";
-    var msg = "Halo Akszyn Store, saya sudah membuat pesanan.\nNo. transaksi: " + o.code + "\nLayanan: " + o.product_name + " (" + fmt(o.qty) + " " + o.unit + ")" + (o.discount ? "\nKode promo: " + o.promo_code + " (hemat " + rupiah(o.discount) + ")" : "") + "\nTotal: " + rupiah(o.total) + "\nMetode: " + pm.name + (local ? "\nBerikut bukti transfernya (saya lampirkan di chat ini)." : "\nBukti transfer sudah saya unggah di website.");
+    var msg = "Halo Akszyn Store, saya sudah membuat pesanan.\nNo. transaksi: " + o.code + "\nLayanan: " + o.product_name + " (" + fmt(o.qty) + " " + o.unit + ")" + (o.discount ? "\nKode promo: " + o.promo_code + " (hemat " + rupiah(o.discount) + ")" : "") + "\nTotal: " + rupiah(o.total) + "\nMetode: " + pm.name + (local ? "" : "\nLacak: " + location.origin + "/lacak?code=" + o.code) + (local ? "\nBerikut bukti transfernya (saya lampirkan di chat ini)." : "\nBukti transfer sudah saya unggah di website.");
     $("#mTitle").textContent = "Instruksi Pembayaran";
     $("#mBody").innerHTML =
       '<div class="center" data-testid="order-success"><div class="success-ico"><svg class="ico" style="width:32px;height:32px"><use href="#i-check"/></svg></div><h3 style="font-size:20px">Pesanan berhasil dibuat</h3><p style="color:var(--muted);margin:6px 0 0;font-size:14px">Status: <b style="color:var(--amber)">Menunggu pembayaran</b></p></div>' +
@@ -1062,7 +1064,9 @@ textarea.inp{resize:vertical;min-height:70px}
       (local ? '<p class="note-local">Mode offline: bukti transfer dikirim langsung lewat chat WhatsApp.</p>' : proofBoxHTML("order")) +
       '<a class="btn btn-primary wa-confirm' + (local ? "" : " locked") + '" id="waConfirm" target="_blank" rel="noopener" href="' + esc(waLink(msg)) + '" aria-disabled="' + (!local) + '"' + (local ? "" : ' tabindex="-1"') + ' data-testid="order-confirm-wa-btn"><svg class="ico"><use href="#i-wa"/></svg>Konfirmasi via WhatsApp</a>' +
       (local ? "" : '<p class="hint center" id="waHint" style="margin:8px 0 0" data-testid="order-wa-locked-hint">Tombol aktif setelah bukti transfer terkirim.</p>') +
+      (local ? "" : '<a class="btn btn-ghost" style="width:100%;margin-top:10px" href="/lacak?code=' + encodeURIComponent(o.code) + '" data-testid="order-track-link">Lacak status pesanan</a>') +
       '<button class="btn btn-ghost" style="width:100%;margin-top:10px" data-close data-testid="order-done-btn">' + (local ? "Selesai" : "Tutup (unggah bukti nanti)") + "</button>";
+    if (!local) { try { localStorage.setItem("akz_track", JSON.stringify({code:o.code, wa:state.lastWa})); } catch (e) {} }
     if (!local) bindProof($("#mBody"), function () { return {code:o.code, whatsapp:state.lastWa}; }, function () {
       var w = $("#waConfirm"); w.classList.remove("locked"); w.setAttribute("aria-disabled", "false"); w.removeAttribute("tabindex"); $("#waHint").textContent = "Bukti diterima. Konfirmasi ke CS agar diproses lebih cepat.";
       $('[data-testid="order-done-btn"]').textContent = "Selesai";

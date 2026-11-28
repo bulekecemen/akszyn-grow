@@ -28,13 +28,14 @@ DB_PATH = DATA_DIR / "toko.db"
 PBKDF2_ITER = 200_000
 SESSION_TTL = 60 * 60 * 12
 STATUSES = ["menunggu_pembayaran", "dibayar", "diproses", "selesai", "batal"]
-STATIC_ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html"}
+STATIC_ROUTES = {"/": "index.html", "/index.html": "index.html", "/admin": "admin.html", "/admin.html": "admin.html", "/lacak": "lacak.html", "/lacak.html": "lacak.html"}
 _db_lock = threading.Lock()
 _login_attempts = {}
 _order_attempts = {}
 _promo_attempts = {}
 _review_attempts = {}
 _proof_attempts = {}
+_track_attempts = {}
 UNPAID_TTL = 60 * 60 * 24
 
 DEFAULT_PRODUCTS = [
@@ -139,11 +140,15 @@ def init_db():
         for col, ddl in (("comments", "TEXT NOT NULL DEFAULT ''"), ("smm_order_id", "TEXT NOT NULL DEFAULT ''"),
                          ("smm_status", "TEXT NOT NULL DEFAULT ''"), ("smm_error", "TEXT NOT NULL DEFAULT ''"),
                          ("smm_start_count", "TEXT NOT NULL DEFAULT ''"), ("smm_remains", "TEXT NOT NULL DEFAULT ''"),
-                         ("smm_checked_at", "TEXT NOT NULL DEFAULT ''")):
+                         ("smm_checked_at", "TEXT NOT NULL DEFAULT ''"), ("cost", "INTEGER NOT NULL DEFAULT 0")):
             if col not in ocols:
                 c.execute(f"ALTER TABLE orders ADD COLUMN {col} {ddl}")
+                if col == "cost":
+                    c.execute("UPDATE orders SET cost=(SELECT (p.smm_cost*orders.qty+500)/1000 FROM products p WHERE p.id=orders.product_id"
+                              " AND p.smm_cost>0) WHERE EXISTS(SELECT 1 FROM products p WHERE p.id=orders.product_id AND p.smm_cost>0)")
         for k, v in (("smm_api_key", ""), ("smm_secret_key", ""), ("smm_markup", "30"), ("smm_auto_forward", "1"),
-                     ("smm_auto_status", "1"), ("smm_interval", "120")):
+                     ("smm_auto_status", "1"), ("smm_interval", "120"),
+                     ("smm_balance_min", "50000"), ("smm_balance", ""), ("smm_balance_at", "")):
             c.execute("INSERT OR IGNORE INTO settings VALUES(?,?)", (k, v))
         pcols = {r["name"] for r in c.execute("PRAGMA table_info(promos)")}
         if "public" not in pcols:
@@ -308,9 +313,9 @@ def h_order(c, req):
     c.execute("UPDATE products SET stock=stock-? WHERE id=?", (qty, pid))
     c.execute(
         "INSERT INTO orders(code,product_id,product_name,qty,unit,subtotal,discount,promo_code,total,buyer_name,whatsapp,target,note,"
-        "payment_method,status,created_at,updated_at,comments) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "payment_method,status,created_at,updated_at,comments,cost) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (code, pid, p["name"], qty, p["unit"], subtotal, discount, promo_code, total, name, wa, target, note.strip(), pm,
-         "menunggu_pembayaran", ts, ts, comments))
+         "menunggu_pembayaran", ts, ts, comments, calc_total(p["smm_cost"], 1000, qty) if p["smm_cost"] else 0))
     return {"ok": True, "code": code, "total": total, "subtotal": subtotal, "discount": discount, "promo_code": promo_code,
             "status": "menunggu_pembayaran", "product_name": p["name"],
             "qty": qty, "unit": p["unit"], "payment": methods[pm], "wa_number": settings["wa_number"], "created_at": ts}
@@ -901,8 +906,8 @@ def h_admin_revenue(c, req):
         keys.append(f"{y:04d}-{mo:02d}")
         y, mo = (y - 1, 12) if mo == 1 else (y, mo - 1)
     keys.reverse()
-    data = {k: {"month": k, "revenue": 0, "orders": 0, "paid_orders": 0} for k in keys}
-    for o in c.execute("SELECT status,total,created_at FROM orders").fetchall():
+    data = {k: {"month": k, "revenue": 0, "cost": 0, "profit": 0, "orders": 0, "paid_orders": 0} for k in keys}
+    for o in c.execute("SELECT status,total,cost,created_at FROM orders").fetchall():
         d = data.get(to_wib(o["created_at"]).strftime("%Y-%m"))
         if not d:
             continue
@@ -910,6 +915,8 @@ def h_admin_revenue(c, req):
         if o["status"] in PAID:
             d["paid_orders"] += 1
             d["revenue"] += o["total"]
+            d["cost"] += o["cost"]
+            d["profit"] += o["total"] - o["cost"]
     return list(data.values())
 
 
@@ -937,22 +944,25 @@ def h_admin_export(c, req):
         return csv_response(rows, f"akszyn-pesanan-{month}.csv")
     if kind == "monthly":
         months = {}
-        for o in c.execute("SELECT status,total,created_at FROM orders").fetchall():
+        for o in c.execute("SELECT status,total,cost,created_at FROM orders").fetchall():
             key = to_wib(o["created_at"]).strftime("%Y-%m")
-            m = months.setdefault(key, {"n": 0, "paid_n": 0, "done": 0, "cancel": 0, "pending": 0, "revenue": 0})
+            m = months.setdefault(key, {"n": 0, "paid_n": 0, "done": 0, "cancel": 0, "pending": 0, "revenue": 0, "cost": 0})
             m["n"] += 1
             if o["status"] in PAID:
                 m["paid_n"] += 1
                 m["revenue"] += o["total"]
+                m["cost"] += o["cost"]
             m["done"] += o["status"] == "selesai"
             m["cancel"] += o["status"] == "batal"
             m["pending"] += o["status"] == "menunggu_pembayaran"
-        rows = [["Bulan", "Total Pesanan", "Pesanan Dibayar", "Selesai", "Menunggu", "Batal", "Pendapatan (Rp)", "Rata-rata per Pesanan Dibayar (Rp)"]]
+        rows = [["Bulan", "Total Pesanan", "Pesanan Dibayar", "Selesai", "Menunggu", "Batal", "Pendapatan (Rp)", "Modal Panel (Rp)", "Laba Bersih (Rp)",
+                 "Rata-rata per Pesanan Dibayar (Rp)"]]
         for k in sorted(months, reverse=True):
             m = months[k]
-            rows.append([k, m["n"], m["paid_n"], m["done"], m["pending"], m["cancel"], m["revenue"],
+            rows.append([k, m["n"], m["paid_n"], m["done"], m["pending"], m["cancel"], m["revenue"], m["cost"], m["revenue"] - m["cost"],
                          m["revenue"] // m["paid_n"] if m["paid_n"] else 0])
-        rows += [[], ["Total pendapatan (Rp)", sum(m["revenue"] for m in months.values())]]
+        rows += [[], ["Total pendapatan (Rp)", sum(m["revenue"] for m in months.values())],
+                 ["Total laba bersih (Rp)", sum(m["revenue"] - m["cost"] for m in months.values())]]
         return csv_response(rows, f"akszyn-ringkasan-bulanan-{datetime.now(WIB):%Y%m%d}.csv")
     raise ApiError(400, "Jenis laporan tidak valid")
 
@@ -1059,14 +1069,31 @@ def smm_check(oid):
     return {"smm_status": panel_status, "start_count": st.get("start_count"), "remains": st.get("remains"), "status": new or o["status"]}
 
 
+def smm_refresh_balance(creds=None):
+    p = smm_call(creds or with_creds(), "profile") or {}
+    try:
+        bal = int(float(p.get("balance") or 0))
+    except (TypeError, ValueError):
+        raise ApiError(424, "Saldo dari panel tidak valid")
+    with _db_lock, db() as c:
+        set_setting(c, "smm_balance", str(bal))
+        set_setting(c, "smm_balance_at", now_iso())
+    _balance_next[0] = time.time() + 600
+    return p, bal
+
+
+_balance_next = [0]
+
+
 def smm_worker():
-    """Thread latar: antrean penerusan order + pengecekan status berkala."""
+    """Thread latar: antrean penerusan order + pengecekan status berkala + saldo."""
     last_poll = 0
     while True:
         try:
             oid = SMM_QUEUE.get(timeout=5)
             try:
                 smm_forward(oid)
+                _balance_next[0] = 0
             except ApiError as e:
                 sys.stderr.write(f"[smm] gagal meneruskan order {oid}: {e.message}\n")
         except queue.Empty:
@@ -1086,6 +1113,16 @@ def smm_worker():
                         smm_check(oid)
                     except ApiError as e:
                         sys.stderr.write(f"[smm] cek status order {oid}: {e.message}\n")
+            if time.time() >= _balance_next[0]:
+                creds = with_creds()
+                if creds.get("smm_api_key") and creds.get("smm_secret_key"):
+                    try:
+                        smm_refresh_balance(creds)
+                    except ApiError as e:
+                        _balance_next[0] = time.time() + 300
+                        sys.stderr.write(f"[smm] cek saldo: {e.message}\n")
+                else:
+                    _balance_next[0] = time.time() + 60
         except Exception as e:  # thread tidak boleh mati
             sys.stderr.write(f"[smm] worker error: {e}\n")
 
@@ -1104,7 +1141,7 @@ def h_smm_config_get(c, req):
     return {"api_key": mask_key(s["smm_api_key"]), "secret_key": mask_key(s["smm_secret_key"]),
             "from_env": bool(os.environ.get("SMM_API_KEY")), "markup": int(s.get("smm_markup") or 0),
             "auto_forward": s.get("smm_auto_forward") == "1", "auto_status": s.get("smm_auto_status") == "1",
-            "interval": int(s.get("smm_interval") or 120)}
+            "interval": int(s.get("smm_interval") or 120), "balance_min": int(s.get("smm_balance_min") or 0)}
 
 
 def h_smm_config_save(c, req):
@@ -1117,6 +1154,8 @@ def h_smm_config_save(c, req):
             set_setting(c, key, v)
     set_setting(c, "smm_markup", str(require_int(b, "markup", 0, 1000, "Markup")))
     set_setting(c, "smm_interval", str(require_int(b, "interval", 30, 3600, "Interval")))
+    if b.get("balance_min") not in (None, ""):
+        set_setting(c, "smm_balance_min", str(require_int(b, "balance_min", 0, 10**10, "Batas saldo")))
     set_setting(c, "smm_auto_forward", "1" if b.get("auto_forward") else "0")
     set_setting(c, "smm_auto_status", "1" if b.get("auto_status") else "0")
     return h_smm_config_get(c, req)
@@ -1128,8 +1167,77 @@ def with_creds():
 
 
 def h_smm_test(req):
-    p = smm_call(with_creds(), "profile") or {}
-    return {"ok": True, "username": p.get("username"), "balance": p.get("balance")}
+    p, bal = smm_refresh_balance()
+    return {"ok": True, "username": p.get("username"), "balance": bal}
+
+
+def h_smm_balance(c, req):
+    s = smm_settings(c)
+    bal = int(s["smm_balance"]) if (s.get("smm_balance") or "").lstrip("-").isdigit() else None
+    th = int(s.get("smm_balance_min") or 0)
+    q = c.execute("SELECT COALESCE(SUM(o.cost),0) AS cost, COUNT(*) AS n FROM orders o JOIN products p ON p.id=o.product_id"
+                  " WHERE p.smm_service_id<>'' AND o.smm_order_id='' AND o.status IN ('menunggu_pembayaran','dibayar','diproses')").fetchone()
+    failed = c.execute("SELECT COUNT(*) FROM orders WHERE smm_order_id='' AND status IN ('dibayar','diproses')"
+                       " AND lower(smm_error) LIKE '%saldo%'").fetchone()[0]
+    configured = bool(s["smm_api_key"] and s["smm_secret_key"])
+    if not configured or bal is None:
+        level = "unknown" if not failed else "critical"
+    elif failed or bal < q["cost"] or bal <= 0:
+        level = "critical"
+    elif bal < th:
+        level = "low"
+    else:
+        level = "ok"
+    return {"configured": configured, "balance": bal, "checked_at": s.get("smm_balance_at") or "", "threshold": th,
+            "pending_cost": q["cost"], "pending_orders": q["n"], "failed_saldo": failed, "level": level}
+
+
+def h_smm_balance_refresh(req):
+    smm_refresh_balance()
+    with _db_lock, db() as c:
+        return h_smm_balance(c, req)
+
+
+TRACK_STEPS = ["menunggu_pembayaran", "dibayar", "diproses", "selesai"]
+
+
+def h_order_track(req):
+    ip = req["ip"]
+    recent = [t for t in _track_attempts.get(ip, []) if time.time() - t < 600]
+    if len(recent) >= 40:
+        raise ApiError(429, "Terlalu sering mengecek, coba lagi beberapa menit lagi")
+    prune(_track_attempts)
+    _track_attempts[ip] = recent + [time.time()]
+    b = req["json"]
+    code = str(b.get("code") or "").strip().upper()
+    if not re.fullmatch(r"AKZ-\d{6}-[0-9A-F]{6}", code):
+        raise ApiError(400, "Format nomor transaksi tidak valid (contoh AKZ-261101-A1B2C3)")
+    wa = normalize_wa(str(b.get("whatsapp") or ""))
+    with _db_lock, db() as c:
+        expire_unpaid(c)
+        o = c.execute("SELECT * FROM orders WHERE code=? AND whatsapp=?", (code, wa)).fetchone()
+    if not o:
+        raise ApiError(404, "Pesanan tidak ditemukan. Periksa nomor transaksi dan nomor WhatsApp")
+    fresh = o["smm_checked_at"]
+    stale = not fresh or (datetime.now(timezone.utc) - datetime.fromisoformat(fresh)).total_seconds() > 60
+    if o["smm_order_id"] and o["status"] in ("dibayar", "diproses") and stale \
+            and o["smm_status"].lower() not in ("success", "canceled", "cancelled", "partial"):
+        try:
+            smm_check(o["id"])
+        except ApiError:
+            pass
+        with _db_lock, db() as c:
+            o = c.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
+    remains = int(o["smm_remains"]) if o["smm_remains"].isdigit() else None
+    delivered = o["qty"] if o["status"] == "selesai" else (max(0, o["qty"] - remains) if remains is not None and o["smm_order_id"] else None)
+    return {"code": o["code"], "product_name": o["product_name"], "qty": o["qty"], "unit": o["unit"], "total": o["total"],
+            "target": o["target"], "status": o["status"], "status_label": STATUS_LABEL.get(o["status"], o["status"]),
+            "steps": TRACK_STEPS, "created_at": o["created_at"], "updated_at": o["updated_at"],
+            "proof_uploaded": bool(o["proof_image"]), "in_panel": bool(o["smm_order_id"]),
+            "panel_status": o["smm_status"] if o["smm_order_id"] else "", "start_count": o["smm_start_count"],
+            "remains": remains, "delivered": delivered,
+            "progress": 100 if o["status"] == "selesai" else (round(delivered * 100 / o["qty"]) if delivered is not None and o["qty"] else None),
+            "checked_at": o["smm_checked_at"] if o["smm_order_id"] else ""}
 
 
 def guess_kind(cat, name):
@@ -1223,7 +1331,10 @@ NOLOCK = {
     ("POST", "/api/admin/smm/reprice"): h_smm_reprice,
     ("POST", "/api/admin/smm/forward"): h_smm_forward,
     ("POST", "/api/admin/smm/check"): h_smm_check,
+    ("POST", "/api/admin/smm/balance/refresh"): h_smm_balance_refresh,
+    ("POST", "/api/order/track"): h_order_track,
 }
+PUBLIC_NOLOCK = {"/api/order/track"}
 
 ROUTES = {
     ("GET", "/api/products"): (h_products, False),
@@ -1252,6 +1363,7 @@ ROUTES = {
     ("POST", "/api/admin/reviews/delete"): (h_admin_review_delete, True),
     ("GET", "/api/promos/active"): (h_public_promos, False),
     ("GET", "/api/admin/smm/config"): (h_smm_config_get, True),
+    ("GET", "/api/admin/smm/balance"): (h_smm_balance, True),
     ("POST", "/api/admin/smm/config"): (h_smm_config_save, True),
     ("POST", "/api/admin/smm/import"): (h_smm_import, True),
     ("GET", "/api/qris-image"): (h_qris_image, False),
@@ -1298,7 +1410,7 @@ def handle(method, path, headers, body, ip="?"):
         route = ROUTES.get((method, path))
     nolock = NOLOCK.get((method, path))
     if nolock:
-        route = (nolock, True)
+        route = (nolock, path not in PUBLIC_NOLOCK)
     if not route and not (m and method == "POST"):
         return json_response(404, {"error": "Endpoint tidak ditemukan"})
     if method == "POST":

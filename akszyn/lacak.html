@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lacak Pesanan — Akszyn Store</title>
+<meta name="description" content="Cek status dan progres pesanan Akszyn Store dengan nomor transaksi dan nomor WhatsApp.">
+<meta name="theme-color" content="#0E1120">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="256x256" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0E1120;--card:rgba(255,255,255,.055);--line:rgba(255,255,255,.09);
+  --purple:#7C5CFC;--cyan:#22D3EE;--pink:#F472B6;--green:#34D399;--amber:#FBBF24;
+  --text:#F4F6FF;--muted:#A9B1CF;--grad:linear-gradient(135deg,#7C5CFC,#22D3EE);
+  --head:'Sora',ui-sans-serif,system-ui,sans-serif;--body:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(900px 520px at 85% -10%,rgba(124,92,252,.22),transparent 60%),radial-gradient(700px 480px at -10% 30%,rgba(34,211,238,.12),transparent 60%)}
+::selection{background:rgba(124,92,252,.45);color:#fff}
+a{color:inherit;text-decoration:none}
+svg{display:block}
+button,input{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--head);line-height:1.15;margin:0;letter-spacing:-.02em}
+.wrap{width:min(1080px,100% - 40px);margin-inline:auto}
+.ico{width:20px;height:20px;flex:none}
+.grad-text{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.top{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:22px 0}
+.brand{display:inline-flex;align-items:center;gap:10px}
+.brand .mark{width:34px;height:34px}
+.wordmark{font-family:var(--head);font-size:19px;letter-spacing:-.045em;line-height:1}
+.wordmark b{font-weight:800}.wordmark span{font-weight:300;color:var(--muted);margin-left:.18em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:13px 22px;border-radius:999px;border:1px solid transparent;font-weight:700;font-size:15px;cursor:pointer;
+  transition:transform .3s var(--ease),box-shadow .3s,background-color .25s,border-color .25s}
+.btn:active{transform:scale(.96)}
+.btn-primary{background:var(--grad);color:#0b0d1a;box-shadow:0 10px 30px -8px rgba(124,92,252,.7)}
+.btn-primary:hover{transform:translateY(-2px)}
+.btn-ghost{background:rgba(255,255,255,.05);border-color:var(--line)}
+.btn-ghost:hover{background:rgba(255,255,255,.1);transform:translateY(-2px)}
+.btn-sm{padding:9px 16px;font-size:14px}
+.btn[disabled]{opacity:.6;pointer-events:none}
+.layout{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:48px;align-items:start;padding:48px 0 90px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(34,211,238,.1);color:var(--cyan);font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+h1{font-size:clamp(36px,5vw,56px);font-weight:800;margin:18px 0 14px}
+.lead{color:var(--muted);margin:0 0 30px;max-width:440px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:28px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.field{display:grid;gap:7px;margin-bottom:16px}
+.field label{font-size:13.5px;font-weight:600;color:#cfd5ee}
+.inp{width:100%;padding:13px 15px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);outline:none;transition:border-color .25s,box-shadow .25s}
+.inp:focus{border-color:var(--purple);box-shadow:0 0 0 4px rgba(124,92,252,.18)}
+.err{color:var(--pink);font-size:14px;margin:0 0 14px;min-height:0}
+.hint{color:var(--muted);font-size:13px}
+.empty{display:grid;place-items:center;text-align:center;min-height:360px;color:var(--muted);border-style:dashed}
+.empty svg{width:56px;height:56px;margin:0 auto 14px;opacity:.6}
+.res{animation:up .55s var(--ease) both}
+@keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.res-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:24px}
+.res-head small{display:block;color:var(--muted);font-size:13px}
+.res-head h2{font-size:22px;margin-top:4px}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;font-weight:700;font-size:13.5px;background:rgba(255,255,255,.07)}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 20%,transparent)}
+.st-menunggu_pembayaran{color:var(--amber)}.st-dibayar{color:var(--cyan)}.st-diproses{color:#A78BFA}.st-selesai{color:var(--green)}.st-batal{color:var(--pink)}
+.tl{display:grid;grid-template-columns:repeat(4,1fr);margin:6px 0 28px;position:relative}
+.tl li{list-style:none;position:relative;text-align:center;font-size:12.5px;color:var(--muted);padding-top:42px}
+.tl li::before{content:"";position:absolute;top:15px;left:-50%;right:50%;height:3px;background:rgba(255,255,255,.1)}
+.tl li:first-child::before{display:none}
+.tl li.done::before{background:var(--grad)}
+.tl .dot{position:absolute;top:0;left:50%;transform:translateX(-50%);width:33px;height:33px;border-radius:50%;display:grid;place-items:center;background:#1a1e35;border:2px solid rgba(255,255,255,.12);z-index:1;transition:background-color .3s,border-color .3s}
+.tl li.done .dot{background:var(--grad);border-color:transparent;color:#0b0d1a}
+.tl li.now .dot{animation:pulse 1.8s infinite}
+.tl li.done,.tl li.now{color:var(--text);font-weight:600}
+.tl .dot svg{width:16px;height:16px}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,211,238,.5)}70%{box-shadow:0 0 0 12px rgba(34,211,238,0)}100%{box-shadow:0 0 0 0 rgba(34,211,238,0)}}
+.cancel{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:16px;background:rgba(244,114,182,.1);border:1px solid rgba(244,114,182,.25);margin-bottom:24px;font-size:14px}
+.prog{padding:18px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--line);margin-bottom:22px}
+.prog-top{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:10px}
+.prog-top b{font-family:var(--head);font-size:20px}
+.bar{height:10px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--grad);transition:width 1.2s var(--ease)}
+.bar.indet i{width:35%!important;animation:slide 1.4s infinite var(--ease)}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.inv{display:grid;gap:0;border-top:1px solid var(--line)}
+.inv div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.inv span{color:var(--muted)}.inv b{text-align:right;word-break:break-word}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.refresh{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;margin-top:16px}
+.refresh .live{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 1.8s infinite}
+.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:860px){.layout{grid-template-columns:1fr;gap:28px;padding-top:24px}.empty{min-height:200px}}
+@media (max-width:480px){.card{padding:20px}.tl li{font-size:11px}.top .txt{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs><linearGradient id="akzGrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7C5CFC"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs>
+  <symbol id="akz-mark" viewBox="0 0 64 64"><g fill="none" stroke="url(#akzGrad)" stroke-linecap="round" stroke-linejoin="round"><path d="M9 55 28.5 11.5Q32 4.5 35.5 11.5L55 55" stroke-width="6.5"/><path d="M8 40h11l5.5-8 6 12 7-14L54 13.5" stroke-width="4.5"/><path d="M45.5 13.5H54V22" stroke-width="4.5"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></g></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></symbol>
+  <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+<div class="wrap">
+  <header class="top">
+    <a href="/" class="brand" data-testid="track-logo"><svg class="mark"><use href="#akz-mark"/></svg><span class="wordmark"><b>Akszyn</b><span>Store</span></span></a>
+    <a href="/" class="btn btn-ghost btn-sm" data-testid="track-back-store"><svg class="ico"><use href="#i-back"/></svg><span class="txt">Kembali ke toko</span></a>
+  </header>
+  <main class="layout">
+    <section>
+      <span class="eyebrow">Lacak Pesanan</span>
+      <h1>Pantau pesananmu <span class="grad-text">real-time</span></h1>
+      <p class="lead">Masukkan nomor transaksi dan nomor WhatsApp yang dipakai saat memesan. Progres pengiriman diperbarui otomatis dari sistem kami.</p>
+      <form class="card" id="trackForm" novalidate data-testid="track-form">
+        <div class="field"><label for="tCode">Nomor transaksi</label><input class="inp" id="tCode" maxlength="24" placeholder="AKZ-261101-A1B2C3" style="text-transform:uppercase" autocomplete="off" data-testid="track-code-input"></div>
+        <div class="field"><label for="tWa">Nomor WhatsApp</label><input class="inp" id="tWa" inputmode="tel" maxlength="20" placeholder="081234567890" data-testid="track-wa-input"></div>
+        <p class="err" id="tErr" role="alert" data-testid="track-error"></p>
+        <button class="btn btn-primary" style="width:100%" type="submit" id="tBtn" data-testid="track-submit-btn"><svg class="ico"><use href="#i-search"/></svg>Cek Status</button>
+      </form>
+    </section>
+    <section id="out" aria-live="polite">
+      <div class="card empty" data-testid="track-empty"><div><svg><use href="#i-box"/></svg><p style="margin:0">Hasil pelacakan akan tampil di sini.</p></div></div>
+    </section>
+  </main>
+</div>
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var LABELS = {menunggu_pembayaran:"Menunggu bayar", dibayar:"Dibayar", diproses:"Diproses", selesai:"Selesai"};
+  var state = {timer:null, last:null, wa:""};
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function fmt(n) { return Number(n || 0).toLocaleString("id-ID"); }
+  function rupiah(n) { return "Rp " + fmt(n); }
+  function when(iso) { return iso ? new Date(iso).toLocaleString("id-ID", {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) + " WIB" : "-"; }
+  fetch("/api/settings").then(function (r) { return r.json(); }).then(function (s) { state.wa = s.wa_number || ""; }).catch(function () {});
+
+  function timeline(o) {
+    var idx = o.steps.indexOf(o.status);
+    return '<ol class="tl" style="padding:0" data-testid="track-timeline">' + o.steps.map(function (s, i) {
+      var done = o.status !== "batal" && i <= idx, now = done && i === idx && s !== "selesai";
+      return '<li class="' + (done ? "done" : "") + (now ? " now" : "") + '" data-testid="track-step-' + s + '"><span class="dot">' + (done && !now ? '<svg><use href="#i-check"/></svg>' : (i + 1)) + "</span>" + LABELS[s] + "</li>";
+    }).join("") + "</ol>";
+  }
+  function progress(o) {
+    if (o.status === "batal" || o.status === "menunggu_pembayaran") return "";
+    var p = o.progress, known = p !== null && p !== undefined;
+    var label = o.status === "selesai" ? "Pesanan selesai dikirim" : o.in_panel ? "Sedang dikirim ke akun tujuan" : "Menunggu diproses oleh tim kami";
+    return '<div class="prog" data-testid="track-progress"><div class="prog-top"><span>' + label + (o.panel_status ? ' <small class="hint">(' + esc(o.panel_status) + ")</small>" : "") + "</span><b data-testid=\"track-progress-pct\">" + (known ? p + "%" : "—") + "</b></div>" +
+      '<div class="bar' + (known ? "" : " indet") + '"><i style="width:0" data-w="' + (known ? p : 0) + '"></i></div>' +
+      (o.delivered !== null && o.delivered !== undefined ? '<p class="hint" style="margin:10px 0 0" data-testid="track-delivered">' + fmt(o.delivered) + " dari " + fmt(o.qty) + " " + esc(o.unit) + " terkirim" + (o.start_count ? " · awal " + fmt(o.start_count) : "") + "</p>" : "") + "</div>";
+  }
+  function render(o) {
+    var waMsg = "Halo Akszyn Store, saya ingin menanyakan pesanan " + o.code + " (status: " + o.status_label + ").";
+    var final = o.status === "selesai" || o.status === "batal";
+    $("#out").innerHTML = '<div class="card res" data-testid="track-result">' +
+      '<div class="res-head"><div><small>No. transaksi</small><h2 data-testid="track-result-code">' + esc(o.code) + '</h2></div><span class="pill st-' + o.status + '" data-testid="track-status">' + esc(o.status_label) + "</span></div>" +
+      (o.status === "batal" ? '<div class="cancel" data-testid="track-cancelled"><svg class="ico" style="color:var(--pink)"><use href="#i-x"/></svg><div><b>Pesanan dibatalkan.</b> Jika kamu sudah membayar, hubungi CS dengan nomor transaksi ini untuk pengembalian dana.</div></div>' : timeline(o)) +
+      progress(o) +
+      (o.status === "menunggu_pembayaran" ? '<p class="hint" data-testid="track-pay-hint" style="margin:0 0 18px">' + (o.proof_uploaded ? "Bukti transfer sudah diterima, menunggu konfirmasi admin." : "Belum ada bukti transfer. Unggah lewat menu <b>Kirim Bukti</b> di halaman toko.") + "</p>" : "") +
+      '<div class="inv">' +
+        "<div><span>Layanan</span><b data-testid=\"track-product\">" + esc(o.product_name) + "</b></div>" +
+        "<div><span>Jumlah</span><b>" + fmt(o.qty) + " " + esc(o.unit) + "</b></div>" +
+        "<div><span>Tujuan</span><b>" + esc(o.target) + "</b></div>" +
+        "<div><span>Total</span><b>" + rupiah(o.total) + "</b></div>" +
+        "<div><span>Dipesan</span><b>" + when(o.created_at) + "</b></div>" +
+        "<div><span>Terakhir diperbarui</span><b data-testid=\"track-updated\">" + when(o.checked_at && o.checked_at > o.updated_at ? o.checked_at : o.updated_at) + "</b></div>" +
+      "</div>" +
+      '<div class="acts"><button class="btn btn-ghost btn-sm" id="tRefresh" data-testid="track-refresh-btn"><svg class="ico"><use href="#i-refresh"/></svg>Perbarui</button>' +
+        (state.wa ? '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/' + esc(state.wa) + "?text=" + encodeURIComponent(waMsg) + '" data-testid="track-wa-cs-btn"><svg class="ico"><use href="#i-wa"/></svg>Tanya CS</a>' : "") + "</div>" +
+      (final ? "" : '<div class="refresh" data-testid="track-auto-refresh"><span class="live"></span>Diperbarui otomatis setiap 60 detik</div>') + "</div>";
+    requestAnimationFrame(function () { var b = document.querySelector(".bar i[data-w]"); if (b) b.style.width = b.dataset.w + "%"; });
+    $("#tRefresh").addEventListener("click", function () { lookup(true); });
+    clearTimeout(state.timer);
+    if (!final) state.timer = setTimeout(function () { lookup(true); }, 60000);
+  }
+  function lookup(silent) {
+    var code = $("#tCode").value.trim().toUpperCase(), wa = $("#tWa").value.trim(), btn = silent ? $("#tRefresh") : $("#tBtn");
+    $("#tErr").textContent = "";
+    if (!code || !wa) { $("#tErr").textContent = "Isi nomor transaksi dan nomor WhatsApp."; return; }
+    if (btn) { btn.disabled = true; var ic = btn.querySelector(".ico"); if (ic) ic.classList.add("spin"); }
+    fetch("/api/order/track", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({code:code, whatsapp:wa})})
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || "Gagal memuat"); return d; }); })
+      .then(function (o) {
+        try { localStorage.setItem("akz_track", JSON.stringify({code:code, wa:wa})); } catch (e) {}
+        history.replaceState(null, "", "/lacak?code=" + encodeURIComponent(code));
+        render(o);
+      })
+      .catch(function (e) { $("#tErr").textContent = e.message; if (!silent) { clearTimeout(state.timer); } })
+      .then(function () { if (btn && document.body.contains(btn)) { btn.disabled = false; var ic = btn.querySelector(".ico"); if (ic) ic.classList.remove("spin"); } });
+  }
+  $("#trackForm").addEventListener("submit", function (e) { e.preventDefault(); lookup(false); });
+  var qs = new URLSearchParams(location.search), saved = {};
+  try { saved = JSON.parse(localStorage.getItem("akz_track") || "{}"); } catch (e) {}
+  var qc = (qs.get("code") || "").toUpperCase();
+  $("#tCode").value = qc || saved.code || "";
+  if (saved.wa && (!qc || qc === saved.code)) $("#tWa").value = saved.wa;
+  if ($("#tCode").value && $("#tWa").value) lookup(false);
+})();
+</script>
+</body>
+</html>

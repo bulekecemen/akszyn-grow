@@ -221,6 +221,12 @@ tr.fresh{animation:fresh 2.4s ease}
 @media (max-width:480px){.rev{flex-direction:column}.rev-img{width:100%;height:180px}}
 .warn{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:20px;border-radius:16px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:#fde68a;font-size:14px;animation:up .4s var(--ease)}
 .warn .ico{color:var(--amber);flex:none}.warn div{flex:1}
+.warn.crit{background:rgba(244,114,182,.1);border-color:rgba(244,114,182,.5);color:#fbcfe8}.warn.crit .ico{color:var(--pink)}
+.warn .w-acts{display:flex;gap:8px;flex-wrap:wrap;flex:none}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:10px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.chart .pline{fill:none;stroke:#34D399;stroke-width:2.5;stroke-linejoin:round;stroke-dasharray:2000;stroke-dashoffset:2000;animation:dash 1.4s .3s var(--ease) forwards}
+.chart .pdot{fill:#0E1120;stroke:#34D399;stroke-width:2.5}
+@keyframes dash{to{stroke-dashoffset:0}}
 @media (max-width:480px){.warn{flex-wrap:wrap}}
 .proof-btn{display:flex;align-items:center;gap:6px;margin-top:6px;padding:3px 8px 3px 3px;border-radius:9px;border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.1);color:var(--green);font-size:11.5px;font-weight:700;cursor:zoom-in;transition:background-color .2s}
 .proof-btn:hover{background:rgba(52,211,153,.2)}
@@ -324,6 +330,7 @@ tr.fresh{animation:fresh 2.4s ease}
   </header>
   <main class="main">
     <div class="warn hidden" id="weakPw" role="alert" data-testid="default-password-warning"><svg class="ico"><use href="#i-lock"/></svg><div><b>Password bawaan masih dipakai.</b> Siapa pun yang tahu "admin123" bisa masuk ke panel ini. Ganti sekarang sebelum toko dipakai.</div><button class="btn btn-primary btn-xs" id="weakPwBtn" data-testid="default-password-change-btn">Ganti password</button></div>
+    <div class="warn hidden" id="smmLow" role="alert" data-testid="smm-balance-warning"><svg class="ico"><use href="#i-money"/></svg><div id="smmLowTxt" data-testid="smm-balance-warning-text"></div><div class="w-acts"><button class="btn btn-ghost btn-xs" id="smmLowRefresh" data-testid="smm-balance-refresh-btn"><svg class="ico"><use href="#i-refresh"/></svg>Cek ulang saldo</button><button class="btn btn-primary btn-xs" id="smmLowSet" data-testid="smm-balance-settings-btn">Atur batas</button></div></div>
     <div class="stats" id="stats">
       <div class="stat" style="--acc:#7C5CFC"><div class="si"><svg class="ico"><use href="#i-cart"/></svg></div><span>Total pesanan</span><b id="sOrders" data-testid="stat-total-orders">0</b></div>
       <div class="stat" style="--acc:#34D399"><div class="si"><svg class="ico"><use href="#i-money"/></svg></div><span>Pendapatan</span><b id="sRevenue" data-testid="stat-revenue">Rp 0</b></div>
@@ -334,15 +341,19 @@ tr.fresh{animation:fresh 2.4s ease}
     <div class="dash">
     <div class="box chart-box" data-testid="revenue-chart-box">
       <div class="box-head" style="margin-bottom:6px">
-        <div><h2>Grafik pendapatan</h2><p class="muted" style="margin:4px 0 0">Pesanan berstatus dibayar, diproses, dan selesai (WIB)</p></div>
+        <div><h2>Pendapatan &amp; laba bersih</h2><p class="muted" style="margin:4px 0 0">Laba = pendapatan − harga modal panel · pesanan dibayar, diproses, selesai (WIB)</p></div>
         <div class="seg" role="group" aria-label="Rentang grafik"><button type="button" data-range="6" data-testid="chart-range-6">6 bulan</button><button type="button" class="on" data-range="12" data-testid="chart-range-12">12 bulan</button></div>
       </div>
       <div class="chart-sum">
         <div><span>Total periode</span><b id="cTotal" data-testid="chart-total">Rp 0</b></div>
         <div><span>Bulan ini</span><b id="cThis" data-testid="chart-this-month">Rp 0</b></div>
         <div><span>vs bulan lalu</span><b id="cDelta" data-testid="chart-delta">0%</b></div>
+        <div><span>Laba bersih periode</span><b id="cProfit" style="color:var(--green)" data-testid="chart-profit-total">Rp 0</b></div>
+        <div><span>Laba bulan ini</span><b id="cProfitThis" data-testid="chart-profit-this-month">Rp 0</b></div>
+        <div><span>Margin</span><b id="cMargin" data-testid="chart-margin">—</b></div>
       </div>
       <div class="chart" id="chart" data-testid="revenue-chart"></div>
+      <div class="legend"><span><i style="background:#7C5CFC"></i>Pendapatan</span><span><i style="background:#34D399;border-radius:50%"></i>Laba bersih</span></div>
       <div class="tip" id="cTip"></div>
     </div>
     <div class="box" data-testid="top-products-box">
@@ -468,6 +479,7 @@ tr.fresh{animation:fresh 2.4s ease}
             <div class="field"><label for="smMarkup">Markup keuntungan (%)</label><input class="inp" id="smMarkup" type="number" min="0" max="1000" data-testid="smm-markup-input"></div>
             <div class="field"><label for="smInterval">Cek status tiap (detik)</label><input class="inp" id="smInterval" type="number" min="30" max="3600" data-testid="smm-interval-input"></div>
           </div>
+          <div class="field"><label for="smBalMin">Peringatkan jika saldo panel di bawah (Rp)</label><input class="inp" id="smBalMin" type="number" min="0" step="1000" data-testid="smm-balance-min-input"><small class="muted" id="smBalInfo" data-testid="smm-balance-info"></small></div>
           <label class="sw" style="margin-bottom:8px"><input type="checkbox" id="smAuto" data-testid="smm-auto-forward-checkbox">Teruskan otomatis saat pesanan ditandai Dibayar</label>
           <label class="sw" style="margin-bottom:14px"><input type="checkbox" id="smAutoSt" data-testid="smm-auto-status-checkbox">Perbarui status toko otomatis (Success → Selesai, Canceled → Batal)</label>
           <p class="muted" id="smInfo" data-testid="smm-info"></p>
@@ -618,7 +630,7 @@ tr.fresh{animation:fresh 2.4s ease}
   function toast(msg, bad) { var t = $("#toast"); t.textContent = msg; t.classList.toggle("bad", !!bad); t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 2600); }
   function busy(btn, on) { if (btn) btn.disabled = on; }
 
-  function showLogin() { stopNotify(); $("#appView").classList.add("hidden"); $("#loginView").classList.remove("hidden"); setTimeout(function () { $("#lUser").focus(); }, 50); }
+  function showLogin() { stopNotify(); if (balT) clearInterval(balT); $("#appView").classList.add("hidden"); $("#loginView").classList.remove("hidden"); setTimeout(function () { $("#lUser").focus(); }, 50); }
   function showApp(user, weak) {
     $("#loginView").classList.add("hidden"); $("#appView").classList.remove("hidden"); $("#who").textContent = "Masuk sebagai " + user;
     $("#weakPw").classList.toggle("hidden", !weak); loadAll();
@@ -633,7 +645,7 @@ tr.fresh{animation:fresh 2.4s ease}
   });
   $("#logoutBtn").addEventListener("click", function () { api("/api/logout", {}).catch(function () {}).then(showLogin); });
 
-  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); loadTop(); loadPromos(); loadReviews(); loadSmm(); startNotify(); }
+  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); loadTop(); loadPromos(); loadReviews(); loadSmm(); startBalance(); startNotify(); }
   function loadStats() {
     return api("/api/admin/stats").then(function (s) {
       $("#sOrders").textContent = fmt(s.total_orders); $("#sRevenue").textContent = rupiah(s.revenue);
@@ -816,19 +828,25 @@ tr.fresh{animation:fresh 2.4s ease}
   function renderChart() {
     var d = state.revenue || [], W = Math.max(320, $("#chart").clientWidth || 1000), H = $("#chart").clientHeight || 260, L = 56, B = 28, T = 10, n = d.length;
     var max = niceMax(Math.max.apply(null, d.map(function (x) { return x.revenue; }).concat([0])));
-    var cw = (W - L) / n, bw = Math.min(46, cw * .56), svg = "";
+    var cw = (W - L) / n, bw = Math.min(46, cw * .56), svg = "", pts = [];
     for (var i = 0; i <= 4; i++) { var y = T + (H - T - B) * i / 4; svg += '<line class="gl" x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '"/><text x="' + (L - 10) + '" y="' + (y + 4) + '" text-anchor="end">' + short(max * (4 - i) / 4) + "</text>"; }
     d.forEach(function (m, i) {
       var h = (H - T - B) * m.revenue / max, x = L + cw * i + (cw - bw) / 2, y = H - B - h, last = i === n - 1;
+      pts.push([x + bw / 2, H - B - (H - T - B) * Math.max(m.profit || 0, 0) / max]);
       svg += '<rect class="bar" data-i="' + i + '" x="' + x + '" y="' + y + '" width="' + bw + '" height="' + Math.max(h, m.revenue ? 2 : 0) + '" rx="8" fill="url(' + (last ? "#barGrad2" : "#barGrad") + ')" style="animation-delay:' + (i * 40) + 'ms" data-testid="chart-bar-' + m.month + '"/>' +
         '<rect data-i="' + i + '" class="hit" x="' + (L + cw * i) + '" y="' + T + '" width="' + cw + '" height="' + (H - T - B) + '" fill="transparent"/>' +
         '<text class="' + (i % 2 && n > 6 ? "xl" : "") + '" x="' + (x + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + mLabel(m.month) + "</text>";
     });
     $("#chart").innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Grafik pendapatan per bulan"><defs>' +
       '<linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7C5CFC"/><stop offset="1" stop-color="#7C5CFC" stop-opacity=".35"/></linearGradient>' +
-      '<linearGradient id="barGrad2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#22D3EE"/><stop offset="1" stop-color="#7C5CFC" stop-opacity=".5"/></linearGradient></defs>' + svg + "</svg>";
+      '<linearGradient id="barGrad2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#22D3EE"/><stop offset="1" stop-color="#7C5CFC" stop-opacity=".5"/></linearGradient></defs>' + svg +
+      '<polyline class="pline" points="' + pts.map(function (p) { return p.join(","); }).join(" ") + '" data-testid="chart-profit-line"/>' +
+      pts.map(function (p, i) { return '<circle class="pdot" data-i="' + i + '" cx="' + p[0] + '" cy="' + p[1] + '" r="3.5"/>'; }).join("") + "</svg>";
+    var ptot = d.reduce(function (s, m) { return s + (m.profit || 0); }, 0), pcur = n ? d[n - 1].profit || 0 : 0;
+    $("#cProfit").textContent = rupiah(ptot); $("#cProfitThis").textContent = rupiah(pcur);
     var total = d.reduce(function (s, m) { return s + m.revenue; }, 0), cur = n ? d[n - 1].revenue : 0, prev = n > 1 ? d[n - 2].revenue : 0;
     $("#cTotal").textContent = rupiah(total); $("#cThis").textContent = rupiah(cur);
+    $("#cMargin").textContent = total ? Math.round(ptot * 100 / total) + "%" : "—";
     var delta = prev ? Math.round((cur - prev) / prev * 100) : 0, el = $("#cDelta");
     el.textContent = prev ? (delta > 0 ? "+" : "") + delta + "%" : cur ? "Baru" : "—";
     el.style.color = (prev ? delta > 0 : cur > 0) ? "var(--green)" : delta < 0 ? "var(--pink)" : "var(--text)";
@@ -836,7 +854,7 @@ tr.fresh{animation:fresh 2.4s ease}
   $("#chart").addEventListener("mousemove", function (e) {
     var t = e.target.closest("[data-i]"), tip = $("#cTip"); if (!t) { tip.classList.remove("show"); return; }
     var m = state.revenue[+t.dataset.i], box = $(".chart-box").getBoundingClientRect();
-    tip.innerHTML = mLabel(m.month, true) + "<b>" + rupiah(m.revenue) + "</b>" + m.paid_orders + " dibayar · " + m.orders + " pesanan";
+    tip.innerHTML = mLabel(m.month, true) + "<b>" + rupiah(m.revenue) + "</b>Modal panel " + rupiah(m.cost || 0) + '<br><span style="color:var(--green)">Laba ' + rupiah(m.profit || 0) + "</span><br>" + m.paid_orders + " dibayar · " + m.orders + " pesanan";
     tip.style.left = (e.clientX - box.left) + "px"; tip.style.top = (e.clientY - box.top - 8) + "px"; tip.classList.add("show");
   });
   var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (state.revenue) renderChart(); }, 200); });
@@ -1031,22 +1049,43 @@ tr.fresh{animation:fresh 2.4s ease}
   }
   function loadSmm() {
     return api("/api/admin/smm/config").then(function (s) {
-      $("#smKey").value = s.api_key; $("#smSecret").value = s.secret_key; $("#smMarkup").value = s.markup; $("#smInterval").value = s.interval;
+      $("#smKey").value = s.api_key; $("#smSecret").value = s.secret_key; $("#smMarkup").value = s.markup; $("#smInterval").value = s.interval; $("#smBalMin").value = s.balance_min;
       $("#smAuto").checked = s.auto_forward; $("#smAutoSt").checked = s.auto_status;
       $("#smInfo").textContent = s.from_env ? "Kunci dibaca dari variabel lingkungan server (SMM_API_KEY / SMM_SECRET_KEY)." : (s.api_key ? "Kunci tersimpan (disamarkan). Kosongkan/biarkan untuk tidak mengubah." : "Kunci belum diisi.");
     }).catch(function () {});
   }
   $("#smmForm").addEventListener("submit", function (e) {
     e.preventDefault(); $("#smErr").textContent = ""; var btn = e.submitter; busy(btn, true);
-    api("/api/admin/smm/config", {api_key:$("#smKey").value, secret_key:$("#smSecret").value, markup:$("#smMarkup").value, interval:$("#smInterval").value,
-      auto_forward:$("#smAuto").checked, auto_status:$("#smAutoSt").checked}).then(function () { toast("Integrasi disimpan"); loadSmm(); })
+    api("/api/admin/smm/config", {api_key:$("#smKey").value, secret_key:$("#smSecret").value, markup:$("#smMarkup").value, interval:$("#smInterval").value, balance_min:$("#smBalMin").value,
+      auto_forward:$("#smAuto").checked, auto_status:$("#smAutoSt").checked}).then(function () { toast("Integrasi disimpan"); loadSmm(); loadBalance(); })
       .catch(function (ex) { $("#smErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
   $("#smTest").addEventListener("click", function () {
     var btn = this; $("#smErr").textContent = ""; busy(btn, true);
-    api("/api/admin/smm/test", {}).then(function (d) { $("#smInfo").textContent = "Terhubung sebagai " + (d.username || "-") + " · saldo panel " + rupiah(Number(d.balance) || 0); toast("Koneksi panel berhasil"); })
+    api("/api/admin/smm/test", {}).then(function (d) { $("#smInfo").textContent = "Terhubung sebagai " + (d.username || "-") + " · saldo panel " + rupiah(Number(d.balance) || 0); toast("Koneksi panel berhasil"); loadBalance(); })
       .catch(function (ex) { $("#smErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
+  var balT = null;
+  function renderBalance(b) {
+    var info = b.balance === null ? "Saldo belum dicek." : "Saldo terakhir " + rupiah(b.balance) + " · dicek " + new Date(b.checked_at).toLocaleString("id-ID", {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+    $("#smBalInfo").textContent = info + (b.pending_orders ? " · " + b.pending_orders + " pesanan antre butuh ±" + rupiah(b.pending_cost) : "");
+    var w = $("#smmLow"), show = b.level === "low" || b.level === "critical";
+    w.classList.toggle("hidden", !show); w.classList.toggle("crit", b.level === "critical");
+    if (!show) return;
+    var msg = b.failed_saldo ? "<b>" + b.failed_saldo + " pesanan gagal diteruskan karena saldo panel tidak cukup.</b> " :
+      b.balance !== null && b.balance <= 0 ? "<b>Saldo pusatpanelsmm.com habis.</b> " :
+      b.balance !== null && b.balance < b.pending_cost ? "<b>Saldo panel tidak cukup untuk pesanan yang antre.</b> " : "<b>Saldo pusatpanelsmm.com hampir habis.</b> ";
+    $("#smmLowTxt").innerHTML = msg + (b.balance !== null ? "Sisa saldo <b data-testid=\"smm-balance-value\">" + rupiah(b.balance) + "</b>" : "Saldo belum diketahui") +
+      (b.pending_orders ? ", kebutuhan " + b.pending_orders + " pesanan antre ±" + rupiah(b.pending_cost) : "") + ", batas peringatan " + rupiah(b.threshold) + ". Isi ulang saldo di panel sebelum order berikutnya gagal.";
+  }
+  function loadBalance() { return api("/api/admin/smm/balance").then(renderBalance).catch(function () {}); }
+  function startBalance() { if (balT) clearInterval(balT); loadBalance(); balT = setInterval(loadBalance, 60000); }
+  $("#smmLowRefresh").addEventListener("click", function () {
+    var btn = this; busy(btn, true);
+    api("/api/admin/smm/balance/refresh", {}).then(function (b) { renderBalance(b); toast("Saldo panel: " + rupiah(b.balance)); })
+      .catch(function (ex) { toast(ex.message, true); }).then(function () { busy(btn, false); });
+  });
+  $("#smmLowSet").addEventListener("click", function () { $('.tab[data-tab="settings"]').click(); setTimeout(function () { $("#smBalMin").focus(); $("#smBalMin").scrollIntoView({behavior:"smooth", block:"center"}); }, 100); });
   var smmModal = $("#smmModal"), smmItems = [];
   $("#smmImportBtn").addEventListener("click", function () { smmModal.classList.add("open"); setTimeout(function () { $("#smmKw").focus(); }, 200); });
   document.addEventListener("click", function (e) { if (e.target.closest("[data-close-smm]")) smmModal.classList.remove("open"); });
