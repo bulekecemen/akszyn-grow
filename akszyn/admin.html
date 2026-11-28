@@ -219,6 +219,9 @@ tr.fresh{animation:fresh 2.4s ease}
 .stars-txt{color:var(--amber);letter-spacing:2px}
 .rev-text{margin:6px 0;color:#dfe3f7;font-size:14px}
 @media (max-width:480px){.rev{flex-direction:column}.rev-img{width:100%;height:180px}}
+.warn{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:20px;border-radius:16px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:#fde68a;font-size:14px;animation:up .4s var(--ease)}
+.warn .ico{color:var(--amber);flex:none}.warn div{flex:1}
+@media (max-width:480px){.warn{flex-wrap:wrap}}
 .code-chip{font-family:var(--head);font-weight:700;letter-spacing:.06em;padding:4px 10px;border-radius:8px;background:rgba(124,92,252,.16);border:1px dashed rgba(124,92,252,.5);display:inline-block}
 .promos{min-width:900px}
 @media (max-width:1023px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.dash{grid-template-columns:1fr}}
@@ -305,6 +308,7 @@ tr.fresh{animation:fresh 2.4s ease}
     </div>
   </header>
   <main class="main">
+    <div class="warn hidden" id="weakPw" role="alert" data-testid="default-password-warning"><svg class="ico"><use href="#i-lock"/></svg><div><b>Password bawaan masih dipakai.</b> Siapa pun yang tahu "admin123" bisa masuk ke panel ini. Ganti sekarang sebelum toko dipakai.</div><button class="btn btn-primary btn-xs" id="weakPwBtn" data-testid="default-password-change-btn">Ganti password</button></div>
     <div class="stats" id="stats">
       <div class="stat" style="--acc:#7C5CFC"><div class="si"><svg class="ico"><use href="#i-cart"/></svg></div><span>Total pesanan</span><b id="sOrders" data-testid="stat-total-orders">0</b></div>
       <div class="stat" style="--acc:#34D399"><div class="si"><svg class="ico"><use href="#i-money"/></svg></div><span>Pendapatan</span><b id="sRevenue" data-testid="stat-revenue">Rp 0</b></div>
@@ -565,12 +569,15 @@ tr.fresh{animation:fresh 2.4s ease}
   function busy(btn, on) { if (btn) btn.disabled = on; }
 
   function showLogin() { stopNotify(); $("#appView").classList.add("hidden"); $("#loginView").classList.remove("hidden"); setTimeout(function () { $("#lUser").focus(); }, 50); }
-  function showApp(user) { $("#loginView").classList.add("hidden"); $("#appView").classList.remove("hidden"); $("#who").textContent = "Masuk sebagai " + user; loadAll(); }
+  function showApp(user, weak) {
+    $("#loginView").classList.add("hidden"); $("#appView").classList.remove("hidden"); $("#who").textContent = "Masuk sebagai " + user;
+    $("#weakPw").classList.toggle("hidden", !weak); loadAll();
+  }
 
   $("#loginForm").addEventListener("submit", function (e) {
     e.preventDefault(); $("#lErr").textContent = ""; busy($("#lBtn"), true);
     api("/api/login", {username:$("#lUser").value.trim(),password:$("#lPass").value})
-      .then(function (d) { $("#lPass").value = ""; showApp(d.username); })
+      .then(function (d) { $("#lPass").value = ""; showApp(d.username, d.default_password); })
       .catch(function (ex) { $("#lErr").textContent = ex.message; })
       .then(function () { busy($("#lBtn"), false); });
   });
@@ -740,7 +747,7 @@ tr.fresh{animation:fresh 2.4s ease}
     if ($("#pwNew").value.length < 8) { err.textContent = "Password baru minimal 8 karakter"; return; }
     busy(e.submitter, true);
     api("/api/admin/password", {old_password:$("#pwOld").value,new_password:$("#pwNew").value}).then(function () {
-      $("#pwForm").reset(); toast("Password berhasil diganti");
+      $("#pwForm").reset(); $("#weakPw").classList.add("hidden"); toast("Password berhasil diganti");
     }).catch(function (ex) { err.textContent = ex.message; }).then(function () { busy(e.submitter, false); });
   });
 
@@ -1107,7 +1114,8 @@ tr.fresh{animation:fresh 2.4s ease}
     b.style.position = "relative"; b.style.overflow = "hidden"; b.appendChild(sp); setTimeout(function () { sp.remove(); }, 650);
   });
 
-  api("/api/me").then(function (d) { showApp(d.username); }).catch(showLogin);
+  api("/api/me").then(function (d) { showApp(d.username, d.default_password); }).catch(showLogin);
+  $("#weakPwBtn").addEventListener("click", function () { $('.tab[data-tab="settings"]').click(); setTimeout(function () { $("#pwOld").focus(); $("#pwForm").scrollIntoView({behavior:"smooth", block:"center"}); }, 100); });
 })();
 </script>
 </body>

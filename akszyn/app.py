@@ -71,9 +71,16 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 MAX_BODY = 4 * 1024 * 1024
 MAX_JSON_BODY = 64 * 1024
 QRIS_MAX = 2 * 1024 * 1024
+ASSET_RE = re.compile(r"/assets/[A-Za-z0-9_-]+\.(?:svg|png|jpg|jpeg|webp|ico)")
 TESTI_DIR = DATA_DIR / "uploads" / "testimoni"
 TESTI_URL_RE = re.compile(r"/api/testi-image/([a-f0-9]{16}\.(?:png|jpg|webp))")
 IMAGE_TYPES = {b"\x89PNG\r\n\x1a\n": ("png", "image/png"), b"\xff\xd8\xff": ("jpg", "image/jpeg"), b"RIFF": ("webp", "image/webp")}
+
+
+def prune(store, window=900):
+    if len(store) > 500:
+        for k in [k for k, v in store.items() if not v or time.time() - v[-1] > window]:
+            store.pop(k, None)
 
 
 def now_iso():
@@ -205,6 +212,7 @@ def normalize_wa(raw):
 # ---------- handlers ----------
 
 def h_products(c, req):
+    expire_unpaid(c)
     rows = c.execute("SELECT * FROM products WHERE active=1 ORDER BY id").fetchall()
     return [product_dict(r) for r in rows]
 
@@ -235,6 +243,7 @@ def h_order(c, req):
     recent = [t for t in _order_attempts.get(ip, []) if time.time() - t < 600]
     if len(recent) >= 10:
         raise ApiError(429, "Terlalu banyak pesanan dari perangkat ini, coba lagi nanti")
+    prune(_order_attempts)
     _order_attempts[ip] = recent + [time.time()]
     expire_unpaid(c)
     b = req["json"]
@@ -288,6 +297,7 @@ def h_login(c, req):
     pwd = str(b.get("password", ""))
     row = c.execute("SELECT * FROM admins WHERE username=?", (user,)).fetchone()
     if not row or not hmac.compare_digest(hash_password(pwd, row["salt"])[1], row["hash"]):
+        prune(_login_attempts)
         _login_attempts[ip] = attempts + [time.time()]
         raise ApiError(401, "Username atau password salah")
     _login_attempts.pop(ip, None)
@@ -295,7 +305,7 @@ def h_login(c, req):
     c.execute("DELETE FROM sessions WHERE expires<?", (int(time.time()),))
     c.execute("INSERT INTO sessions VALUES(?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), user, int(time.time()) + SESSION_TTL))
     req["set_cookie"] = session_cookie(token, SESSION_TTL, req["secure"])
-    return {"ok": True, "username": user}
+    return {"ok": True, "username": user, "default_password": pwd == "admin123"}
 
 
 def session_cookie(token, max_age, secure):
@@ -321,7 +331,8 @@ def h_me(c, req):
     user = current_user(c, req)
     if not user:
         raise ApiError(401, "Belum login")
-    return {"username": user}
+    row = c.execute("SELECT salt,hash FROM admins WHERE username=?", (user,)).fetchone()
+    return {"username": user, "default_password": hmac.compare_digest(hash_password("admin123", row["salt"])[1], row["hash"])}
 
 
 def promo_dict(r):
@@ -352,6 +363,7 @@ def h_promo_check(c, req):
     recent = [t for t in _promo_attempts.get(ip, []) if time.time() - t < 60]
     if len(recent) >= 20:
         raise ApiError(429, "Terlalu banyak percobaan kode promo, tunggu sebentar")
+    prune(_promo_attempts)
     _promo_attempts[ip] = recent + [time.time()]
     b = req["json"]
     pid = require_int(b, "product_id", 1, 10**9, "Produk")
@@ -672,6 +684,7 @@ def h_review_submit(c, req):
     recent = [t for t in _review_attempts.get(ip, []) if time.time() - t < 600]
     if len(recent) >= 6:
         raise ApiError(429, "Terlalu banyak percobaan, coba lagi nanti")
+    prune(_review_attempts)
     _review_attempts[ip] = recent + [time.time()]
     b = req["json"]
     code = str(b.get("code", "")).strip().upper()
@@ -958,7 +971,7 @@ def handle(method, path, headers, body, ip="?"):
 
 def serve_static(path):
     rel = STATIC_ROUTES.get(path)
-    if rel is None and path.startswith("/assets/"):
+    if rel is None and ASSET_RE.fullmatch(path):
         rel = path.lstrip("/")
     target = (BASE_DIR / rel).resolve() if rel else None
     if not target or not str(target).startswith(str(BASE_DIR)) or not target.is_file() or "data" in target.parts[len(BASE_DIR.parts):]:
