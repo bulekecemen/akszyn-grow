@@ -112,6 +112,31 @@ Contoh body `POST /api/order`:
 Total = `harga × qty / price_per` (misal Rp15.000 per 1.000 followers). Stok berkurang
 saat pesanan dibuat dan dikembalikan bila status diubah ke `batal`.
 
+## Integrasi pusatpanelsmm.com (order otomatis)
+
+Atur di **Admin → Pengaturan → Integrasi pusatpanelsmm.com**: API key, secret key (disimpan di
+`data/toko.db`, tampil disamarkan; variabel lingkungan `SMM_API_KEY` / `SMM_SECRET_KEY` diutamakan
+bila diset), markup keuntungan (%), interval cek status, dan dua sakelar otomatis.
+
+- **Ambil dari Panel** (Admin → Produk): cari layanan panel, harga jual otomatis =
+  modal/1.000 × (1 + markup) dibulatkan ke atas per Rp100 (bisa diedit sebelum **Impor**).
+  Layanan komentar diimpor sebagai produk tipe `komen` — pembeli mengisi daftar komentar
+  (satu per baris) dan jumlah = banyaknya komentar. **Perbarui harga tertaut** menarik harga
+  modal terbaru untuk semua produk tertaut.
+- **Teruskan otomatis**: saat pesanan ditandai **Dibayar**, pesanan produk tertaut dikirim ke
+  panel (`action=order` + `quantity` atau `komen`, multipart/form-data) oleh thread latar; status
+  toko menjadi **Diproses**. Gagal (mis. `Saldo Tidak Mencukupi`) tampil di tabel pesanan dengan
+  tombol **Kirim ulang ke panel**. Penguncian atomik mencegah order terkirim dobel.
+- **Status otomatis**: tiap interval (min. 30 dtk) thread latar memanggil `action=status`
+  untuk pesanan Dibayar/Diproses: `Success` → **Selesai**, `Canceled` → **Batal** (stok & kuota
+  promo dikembalikan), `Partial` dibiarkan Diproses agar dicek manual. Tombol **Cek panel**
+  tersedia per pesanan.
+- Endpoint admin: `GET/POST /api/admin/smm/config`, `POST /api/admin/smm/test`,
+  `/services` `{keyword}`, `/import`, `/reprice`, `/forward` `{id}`, `/check` `{id}`.
+- Harga panel diasumsikan per 1.000 unit — verifikasi ke panel sebelum dipakai.
+- Tes tanpa panel sungguhan: salin `app.py` + `tools/test_smm_mock.py` ke folder kosong lalu
+  `python3 test_smm_mock.py` (memakai server tiruan & database terpisah).
+
 ## Pembayaran
 
 Mode bawaan: **pembayaran manual dengan bukti transfer wajib**. Pembeli mengunggah foto/screenshot bukti transfer di halaman pembayaran (atau nanti lewat menu **Kirim Bukti**); tombol konfirmasi WhatsApp baru aktif setelah bukti terkirim. Bukti disimpan privat di `data/uploads/bukti/` dan hanya bisa dilihat admin. Pesanan yang sudah punya bukti tidak ikut dibatalkan otomatis setelah 24 jam. Setelah pesanan dibuat, pembeli melihat nomor

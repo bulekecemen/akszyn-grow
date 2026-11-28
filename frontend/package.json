@@ -61,7 +61,7 @@
     "zod": "3.24.4"
   },
   "scripts": {
-    "start": "python3 ../akszyn/app.py",
+    "start": "SMM_WORKER=0 python3 ../akszyn/app.py",
     "build": "craco build",
     "test": "craco test"
   },

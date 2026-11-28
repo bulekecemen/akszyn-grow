@@ -233,6 +233,10 @@ tr.fresh{animation:fresh 2.4s ease}
 .lb.open .lb-box{transform:none}
 .lb-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .lb-box img{width:100%;max-height:65vh;object-fit:contain;border-radius:12px;background:#0b0d1a}
+.smm-tag{color:var(--cyan)!important}
+.smm-cell{display:block;margin-top:6px;font-size:11.5px;color:var(--muted);white-space:normal}
+.smm-cell b{color:var(--cyan)}.smm-cell.bad b{color:var(--pink)}
+.smm-cell .btn{margin-top:4px;padding:4px 9px;font-size:11.5px}
 .code-chip{font-family:var(--head);font-weight:700;letter-spacing:.06em;padding:4px 10px;border-radius:8px;background:rgba(124,92,252,.16);border:1px dashed rgba(124,92,252,.5);display:inline-block}
 .promos{min-width:900px}
 @media (max-width:1023px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.dash{grid-template-columns:1fr}}
@@ -391,7 +395,7 @@ tr.fresh{animation:fresh 2.4s ease}
     <div class="view hidden" id="v-products">
       <div class="box">
         <div class="box-head"><h2>Kelola produk</h2>
-          <div class="tools"><button class="btn btn-primary btn-xs" id="addProductBtn" data-testid="add-product-btn"><svg class="ico"><use href="#i-plus"/></svg>Tambah Produk</button></div>
+          <div class="tools"><button class="btn btn-ghost btn-xs" id="smmRepriceBtn" data-testid="smm-reprice-btn"><svg class="ico"><use href="#i-refresh"/></svg>Perbarui harga tertaut</button><button class="btn btn-ghost btn-xs" id="smmImportBtn" data-testid="smm-import-open-btn"><svg class="ico"><use href="#i-download"/></svg>Ambil dari Panel</button><button class="btn btn-primary btn-xs" id="addProductBtn" data-testid="add-product-btn"><svg class="ico"><use href="#i-plus"/></svg>Tambah Produk</button></div>
         </div>
         <div class="tbl-wrap">
           <table class="products" data-testid="products-table">
@@ -454,6 +458,22 @@ tr.fresh{animation:fresh 2.4s ease}
 
     <div class="view hidden" id="v-settings">
       <div class="split">
+        <form class="box" id="smmForm" novalidate data-testid="smm-config-box">
+          <div class="box-head"><div><h2>Integrasi pusatpanelsmm.com</h2><p class="muted" style="margin:4px 0 0">Pesanan Dibayar diteruskan otomatis ke panel, status ikut diperbarui.</p></div></div>
+          <div class="grid2">
+            <div class="field"><label for="smKey">API key</label><input class="inp" id="smKey" autocomplete="off" data-testid="smm-api-key-input"></div>
+            <div class="field"><label for="smSecret">Secret key</label><input class="inp" id="smSecret" type="password" autocomplete="new-password" data-testid="smm-secret-key-input"></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="smMarkup">Markup keuntungan (%)</label><input class="inp" id="smMarkup" type="number" min="0" max="1000" data-testid="smm-markup-input"></div>
+            <div class="field"><label for="smInterval">Cek status tiap (detik)</label><input class="inp" id="smInterval" type="number" min="30" max="3600" data-testid="smm-interval-input"></div>
+          </div>
+          <label class="sw" style="margin-bottom:8px"><input type="checkbox" id="smAuto" data-testid="smm-auto-forward-checkbox">Teruskan otomatis saat pesanan ditandai Dibayar</label>
+          <label class="sw" style="margin-bottom:14px"><input type="checkbox" id="smAutoSt" data-testid="smm-auto-status-checkbox">Perbarui status toko otomatis (Success → Selesai, Canceled → Batal)</label>
+          <p class="muted" id="smInfo" data-testid="smm-info"></p>
+          <p class="err" id="smErr" role="alert" data-testid="smm-error"></p>
+          <div class="acts"><button class="btn btn-primary" type="submit" data-testid="smm-save-btn">Simpan integrasi</button><button class="btn btn-ghost" type="button" id="smTest" data-testid="smm-test-btn">Tes koneksi & cek saldo</button></div>
+        </form>
         <form class="box" id="setForm" novalidate>
           <div class="box-head"><h2>Pembayaran & kontak</h2></div>
           <div class="field"><label for="sWa">Nomor WhatsApp CS</label><input class="inp" id="sWa" placeholder="6281234567890" data-testid="settings-wa-input"></div>
@@ -515,6 +535,11 @@ tr.fresh{animation:fresh 2.4s ease}
       <div class="field"><label for="pStep">Kelipatan</label><input class="inp" id="pStep" type="number" min="1" value="100" data-testid="product-step-input"></div>
     </div>
     <div class="grid2">
+      <div class="field"><label for="pSmmId">ID layanan pusatpanelsmm <span class="muted">(kosong = manual)</span></label><input class="inp" id="pSmmId" inputmode="numeric" maxlength="12" placeholder="52532" data-testid="product-smm-id-input"></div>
+      <div class="field"><label for="pSmmType">Tipe order panel</label><select class="inp" id="pSmmType" data-testid="product-smm-type-select"><option value="quantity">Kuota (quantity)</option><option value="komen">Komentar (komen)</option></select></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="pSmmCost">Harga modal panel / 1.000 (Rp)</label><input class="inp" id="pSmmCost" type="number" min="0" value="0" data-testid="product-smm-cost-input"></div>
       <div class="field"><label for="pStock">Stok</label><input class="inp" id="pStock" type="number" min="0" value="1000000" data-testid="product-stock-input"></div>
       <div class="field"><label>&nbsp;</label><label class="sw"><input type="checkbox" id="pActive" checked data-testid="product-active-checkbox">Tampilkan di katalog</label></div>
     </div>
@@ -553,6 +578,16 @@ tr.fresh{animation:fresh 2.4s ease}
 <div class="lb" id="proofLb" role="dialog" aria-modal="true" aria-label="Bukti transfer" data-testid="proof-lightbox">
   <div class="lb-box"><div class="lb-head"><b id="plbTitle">Bukti transfer</b><button type="button" class="btn btn-ghost btn-xs" data-close-lb data-testid="proof-lightbox-close">Tutup</button></div>
   <img id="plbImg" alt="Bukti transfer"><div class="acts" style="margin-top:12px;justify-content:flex-end"><a class="btn btn-ghost btn-xs" id="plbOpen" target="_blank" rel="noopener">Buka ukuran penuh</a><button type="button" class="btn btn-ok btn-xs" id="plbPaid" data-testid="proof-mark-paid-btn">Tandai Dibayar</button></div></div>
+</div>
+<div class="modal" id="smmModal" role="dialog" aria-modal="true" aria-labelledby="smmTitle" data-testid="smm-import-modal">
+  <div class="modal-bg" data-close-smm></div>
+  <div class="modal-box" style="width:min(1000px,100%)">
+    <div class="box-head"><h2 id="smmTitle">Ambil layanan dari pusatpanelsmm.com</h2><button type="button" class="btn btn-ghost btn-xs" data-close-smm data-testid="smm-import-close">Tutup</button></div>
+    <form class="acts" id="smmSearch" style="margin-bottom:12px"><input class="inp inp-sm" id="smmKw" placeholder="Kata kunci, mis. tiktok followers / facebook comment" style="flex:1;min-width:200px" data-testid="smm-search-input"><button class="btn btn-primary btn-xs" type="submit" data-testid="smm-search-btn">Cari</button></form>
+    <p class="muted" id="smmMeta" data-testid="smm-search-meta">Masukkan kata kunci lalu klik Cari. Harga jual = modal × (1 + markup), dibulatkan ke atas per Rp100.</p>
+    <div class="tbl-wrap"><table style="min-width:860px" data-testid="smm-services-table"><colgroup><col style="width:80px"><col><col style="width:90px"><col style="width:110px"><col style="width:120px"><col style="width:120px"></colgroup>
+      <thead><tr><th>ID</th><th>Layanan</th><th>Min–Max</th><th>Modal /1K</th><th>Jual /1K</th><th>Aksi</th></tr></thead><tbody id="smmBody"></tbody></table></div>
+  </div>
 </div>
 <div class="stack" id="stack" aria-live="polite"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -598,7 +633,7 @@ tr.fresh{animation:fresh 2.4s ease}
   });
   $("#logoutBtn").addEventListener("click", function () { api("/api/logout", {}).catch(function () {}).then(showLogin); });
 
-  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); loadTop(); loadPromos(); loadReviews(); startNotify(); }
+  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); loadTop(); loadPromos(); loadReviews(); loadSmm(); startNotify(); }
   function loadStats() {
     return api("/api/admin/stats").then(function (s) {
       $("#sOrders").textContent = fmt(s.total_orders); $("#sRevenue").textContent = rupiah(s.revenue);
@@ -624,7 +659,7 @@ tr.fresh{animation:fresh 2.4s ease}
           (o.proof_image ? '<button type="button" class="proof-btn js-proof" data-id="' + o.id + '" data-v="' + esc(o.proof_at) + '" title="Lihat bukti transfer" data-testid="order-proof-btn-' + o.id + '"><img src="/api/admin/proof/' + o.id + "?v=" + encodeURIComponent(o.proof_at) + '" alt="Bukti" loading="lazy"><span>Bukti</span></button>'
             : (o.status === "menunggu_pembayaran" ? '<small class="no-proof" data-testid="order-no-proof-' + o.id + '">Belum ada bukti</small>' : "")) + "</td>" +
         '<td><select class="inp inp-sm st st-' + o.status + ' js-status" data-id="' + o.id + '" data-testid="order-status-select-' + o.id + '">' +
-          STATUSES.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === o.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select></td></tr>";
+          STATUSES.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === o.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select>" + smmCell(o) + "</td></tr>";
     }).join("") : '<tr><td colspan="7" class="empty">Belum ada pesanan.</td></tr>';
   }
   $("#oSearch").addEventListener("input", renderOrders);
@@ -659,16 +694,18 @@ tr.fresh{animation:fresh 2.4s ease}
     if (sel.value === "dibayar" && !prev.proof_image && !confirm("Pembeli belum mengunggah bukti transfer. Tetap tandai sebagai Dibayar?")) { sel.value = prev.status; return; }
     sel.disabled = true;
     api("/api/admin/orders/status", {id:id,status:sel.value}).then(function (d) {
-      prev.status = d.status; sel.className = "inp inp-sm st st-" + d.status + " js-status"; toast("Status diubah: " + sel.options[sel.selectedIndex].text);
+      prev.status = d.status; sel.className = "inp inp-sm st st-" + d.status + " js-status"; toast("Status diubah: " + sel.options[sel.selectedIndex].text + (d.smm_queued ? " · diteruskan otomatis ke pusatpanelsmm" : ""));
+      if (d.smm_queued) setTimeout(function () { loadOrders(); loadStats(); }, 4000);
       loadStats(); loadProducts(); loadChart(); loadTop();
     }).catch(function (ex) { sel.value = prev.status; toast(ex.message, true); }).then(function () { sel.disabled = false; });
   });
 
   /* ---------- Produk ---------- */
-  function loadProducts() { return api("/api/admin/products").then(function (d) { state.products = d; renderProducts(); }).catch(function () {}); }
+  function loadProducts() { return api("/api/admin/products").then(function (d) { state.products = d; renderProducts(); if (state.orders.length) renderOrders(); }).catch(function () {}); }
   function renderProducts() {
     $("#pBody").innerHTML = state.products.length ? state.products.map(function (p) {
-      return '<tr class="' + (p.active ? "" : "off") + '" data-testid="product-row-' + p.id + '"><td><b>' + esc(p.name) + "</b><small>per " + fmt(p.price_per) + " " + esc(p.unit) + " · min " + fmt(p.min_qty) + "</small></td>" +
+      return '<tr class="' + (p.active ? "" : "off") + '" data-testid="product-row-' + p.id + '"><td><b>' + esc(p.name) + "</b><small>per " + fmt(p.price_per) + " " + esc(p.unit) + " · min " + fmt(p.min_qty) + "</small>" +
+        (p.smm_service_id ? '<small class="smm-tag" data-testid="product-smm-tag-' + p.id + '">Panel #' + esc(p.smm_service_id) + (p.smm_type === "komen" ? " · komen" : "") + (p.smm_cost ? " · modal " + rupiah(p.smm_cost) + " · untung " + Math.round((p.price - p.smm_cost) * 100 / Math.max(p.smm_cost, 1)) + "%" : "") + "</small>" : "") + "</td>" +
         "<td>" + esc(CAT[p.platform] || p.platform) + "</td>" +
         '<td><input class="inp inp-sm" type="number" min="0" value="' + p.price + '" id="price-' + p.id + '" data-testid="product-price-edit-' + p.id + '"></td>' +
         '<td><input class="inp inp-sm" type="number" min="0" value="' + p.stock + '" id="stock-' + p.id + '" data-testid="product-stock-edit-' + p.id + '"></td>' +
@@ -712,8 +749,8 @@ tr.fresh{animation:fresh 2.4s ease}
   });
 
   var pModal = $("#pModal");
-  var F = {id:"#pId",name:"#pName",description:"#pDesc",platform:"#pPlatform",kind:"#pKind",price:"#pPrice",price_per:"#pPer",unit:"#pUnit",min_qty:"#pMin",max_qty:"#pMax",step:"#pStep",stock:"#pStock"};
-  var BLANK = {id:"",name:"",description:"",platform:"instagram",kind:"followers",price:"",price_per:1000,unit:"followers",min_qty:100,max_qty:50000,step:100,stock:1000000,active:true};
+  var F = {smm_service_id:"#pSmmId",smm_type:"#pSmmType",smm_cost:"#pSmmCost",id:"#pId",name:"#pName",description:"#pDesc",platform:"#pPlatform",kind:"#pKind",price:"#pPrice",price_per:"#pPer",unit:"#pUnit",min_qty:"#pMin",max_qty:"#pMax",step:"#pStep",stock:"#pStock"};
+  var BLANK = {smm_service_id:"",smm_type:"quantity",smm_cost:0,id:"",name:"",description:"",platform:"instagram",kind:"followers",price:"",price_per:1000,unit:"followers",min_qty:100,max_qty:50000,step:100,stock:1000000,active:true};
   function openProduct(p) {
     var d = p || BLANK;
     Object.keys(F).forEach(function (k) { $(F[k]).value = d[k]; });
@@ -982,6 +1019,72 @@ tr.fresh{animation:fresh 2.4s ease}
       .catch(function (ex) { $("#contentErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
 
+  /* ---------- Integrasi pusatpanelsmm ---------- */
+  function smmCell(o) {
+    if (o.smm_order_id) return '<span class="smm-cell" data-testid="order-smm-' + o.id + '">Panel <b>#' + esc(o.smm_order_id) + "</b> · " + esc(o.smm_status || "-") +
+      (o.smm_remains !== "" ? " · sisa " + esc(o.smm_remains) : "") + '<br><button type="button" class="btn btn-ghost js-smm-check" data-id="' + o.id + '" data-testid="order-smm-check-' + o.id + '">Cek panel</button></span>';
+    if (o.smm_status === "mengirim") return '<span class="smm-cell" data-testid="order-smm-' + o.id + '">Mengirim ke panel...</span>';
+    var linked = state.products && state.products.some(function (p) { return p.id === o.product_id && p.smm_service_id; });
+    if (!linked || ["dibayar","diproses"].indexOf(o.status) < 0) return o.smm_error ? '<span class="smm-cell bad"><b>Gagal:</b> ' + esc(o.smm_error) + "</span>" : "";
+    return '<span class="smm-cell' + (o.smm_error ? " bad" : "") + '" data-testid="order-smm-' + o.id + '">' + (o.smm_error ? "<b>Gagal:</b> " + esc(o.smm_error) + "<br>" : "") +
+      '<button type="button" class="btn btn-ok js-smm-fwd" data-id="' + o.id + '" data-testid="order-smm-forward-' + o.id + '">' + (o.smm_error ? "Kirim ulang ke panel" : "Kirim ke panel") + "</button></span>";
+  }
+  function loadSmm() {
+    return api("/api/admin/smm/config").then(function (s) {
+      $("#smKey").value = s.api_key; $("#smSecret").value = s.secret_key; $("#smMarkup").value = s.markup; $("#smInterval").value = s.interval;
+      $("#smAuto").checked = s.auto_forward; $("#smAutoSt").checked = s.auto_status;
+      $("#smInfo").textContent = s.from_env ? "Kunci dibaca dari variabel lingkungan server (SMM_API_KEY / SMM_SECRET_KEY)." : (s.api_key ? "Kunci tersimpan (disamarkan). Kosongkan/biarkan untuk tidak mengubah." : "Kunci belum diisi.");
+    }).catch(function () {});
+  }
+  $("#smmForm").addEventListener("submit", function (e) {
+    e.preventDefault(); $("#smErr").textContent = ""; var btn = e.submitter; busy(btn, true);
+    api("/api/admin/smm/config", {api_key:$("#smKey").value, secret_key:$("#smSecret").value, markup:$("#smMarkup").value, interval:$("#smInterval").value,
+      auto_forward:$("#smAuto").checked, auto_status:$("#smAutoSt").checked}).then(function () { toast("Integrasi disimpan"); loadSmm(); })
+      .catch(function (ex) { $("#smErr").textContent = ex.message; }).then(function () { busy(btn, false); });
+  });
+  $("#smTest").addEventListener("click", function () {
+    var btn = this; $("#smErr").textContent = ""; busy(btn, true);
+    api("/api/admin/smm/test", {}).then(function (d) { $("#smInfo").textContent = "Terhubung sebagai " + (d.username || "-") + " · saldo panel " + rupiah(Number(d.balance) || 0); toast("Koneksi panel berhasil"); })
+      .catch(function (ex) { $("#smErr").textContent = ex.message; }).then(function () { busy(btn, false); });
+  });
+  var smmModal = $("#smmModal"), smmItems = [];
+  $("#smmImportBtn").addEventListener("click", function () { smmModal.classList.add("open"); setTimeout(function () { $("#smmKw").focus(); }, 200); });
+  document.addEventListener("click", function (e) { if (e.target.closest("[data-close-smm]")) smmModal.classList.remove("open"); });
+  $("#smmSearch").addEventListener("submit", function (e) {
+    e.preventDefault(); var btn = e.submitter; busy(btn, true); $("#smmMeta").textContent = "Mengambil layanan dari panel...";
+    api("/api/admin/smm/services", {keyword:$("#smmKw").value}).then(function (d) {
+      smmItems = d.items;
+      $("#smmMeta").textContent = d.items.length + " layanan cocok (dari " + fmt(d.total) + ") · markup " + d.markup + "%" + (d.items.length >= 200 ? " · ditampilkan 200 pertama" : "");
+      $("#smmBody").innerHTML = d.items.length ? d.items.map(function (s, i) {
+        return '<tr data-testid="smm-row-' + esc(s.id) + '"><td>' + esc(s.id) + '</td><td title="' + esc(s.note || "") + '"><b>' + esc(s.name) + "</b><small>" + esc(s.category) + " · " + esc(s.speed || "") + (s.kind === "comment" ? " · komentar" : "") + "</small></td>" +
+          "<td>" + fmt(s.min) + "–" + fmt(s.max) + "</td><td>" + rupiah(s.cost) + '</td><td><input class="inp inp-sm" type="number" min="0" value="' + s.sell + '" id="sell-' + i + '" data-testid="smm-sell-input-' + esc(s.id) + '"></td>' +
+          "<td>" + (s.linked_product ? '<span class="badge b-on">Sudah diimpor</span>' : '<button class="btn btn-primary btn-xs js-smm-imp" data-i="' + i + '" data-testid="smm-import-btn-' + esc(s.id) + '">Impor</button>') + "</td></tr>";
+      }).join("") : '<tr><td colspan="6" class="empty">Tidak ada layanan cocok.</td></tr>';
+    }).catch(function (ex) { $("#smmMeta").textContent = ex.message; }).then(function () { busy(btn, false); });
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".js-smm-imp, .js-smm-fwd, .js-smm-check"); if (!b) return;
+    busy(b, true);
+    if (b.classList.contains("js-smm-imp")) {
+      var s = smmItems[+b.dataset.i];
+      api("/api/admin/smm/import", Object.assign({}, s, {sell:$("#sell-" + b.dataset.i).value})).then(function (p) {
+        b.outerHTML = '<span class="badge b-on">Diimpor</span>'; toast("\"" + p.name + "\" ditambahkan ke katalog"); loadProducts(); loadStats();
+      }).catch(function (ex) { toast(ex.message, true); busy(b, false); });
+    } else if (b.classList.contains("js-smm-fwd")) {
+      api("/api/admin/smm/forward", {id:Number(b.dataset.id)}).then(function (d) { toast("Diteruskan ke panel, ID order " + d.smm_order_id); })
+        .catch(function (ex) { toast(ex.message, true); }).then(function () { loadOrders(); loadStats(); });
+    } else {
+      api("/api/admin/smm/check", {id:Number(b.dataset.id)}).then(function (d) { toast("Status panel: " + d.smm_status + (d.remains !== undefined ? " · sisa " + d.remains : "")); })
+        .catch(function (ex) { toast(ex.message, true); }).then(function () { loadOrders(); loadStats(); loadChart(); loadTop(); });
+    }
+  });
+  $("#smmRepriceBtn").addEventListener("click", function () {
+    if (!confirm("Perbarui harga semua produk yang tertaut ke panel memakai harga modal terbaru + markup?")) return;
+    var btn = this; busy(btn, true);
+    api("/api/admin/smm/reprice", {}).then(function (d) { toast(d.updated + " produk diperbarui (markup " + d.markup + "%)" + (d.missing.length ? " · tidak ditemukan di panel: " + d.missing.join(", ") : "")); loadProducts(); })
+      .catch(function (ex) { toast(ex.message, true); }).then(function () { busy(btn, false); });
+  });
+
   /* ---------- Bukti transfer ---------- */
   var plbId = null;
   document.addEventListener("click", function (e) {
@@ -1109,7 +1212,11 @@ tr.fresh{animation:fresh 2.4s ease}
   }
   function showOrdersTab() { var t = $('.tab[data-tab="orders"]'); if (t) t.click(); $("#v-orders").scrollIntoView({behavior:"smooth", block:"start"}); }
   function poll() {
-    if (lastId !== null) loadReviews();
+    if (lastId !== null) {
+      loadReviews();
+      var active = document.activeElement;
+      if (!(active && active.closest && active.closest("#oBody")) && state.orders.some(function (o) { return o.smm_order_id && ["dibayar","diproses"].indexOf(o.status) >= 0 || o.smm_status === "mengirim"; })) { loadOrders(); loadStats(); }
+    }
     api("/api/admin/notify?" + (lastId === null ? "init=1" : "after=" + lastId + "&since=" + encodeURIComponent(proofSince))).then(function (d) {
       if (lastId === null) { lastId = d.latest_id; proofSince = d.server_time; return; }
       proofSince = d.server_time;

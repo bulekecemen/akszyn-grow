@@ -632,6 +632,7 @@ textarea.inp{resize:vertical;min-height:70px}
           <div class="field"><label for="fWa">Nomor WhatsApp</label><input class="inp" id="fWa" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="081234567890" data-testid="order-wa-input"></div>
         </div>
         <div class="field"><label for="fTarget">Tujuan akun <i>(username / link)</i></label><input class="inp" id="fTarget" maxlength="150" placeholder="@username atau link postingan" data-testid="order-target-input"></div>
+        <div class="field" id="commentsField" hidden><label for="fComments">Daftar komentar <i>(satu komentar per baris)</i></label><textarea class="inp" id="fComments" rows="5" placeholder="Mantap sekali, semoga bermanfaat&#10;Terima kasih infonya, sangat membantu" data-testid="order-comments-input"></textarea><span class="hint" id="commentsHint" data-testid="order-comments-count"></span></div>
         <div class="field"><label for="fNote">Catatan <i>(opsional)</i></label><textarea class="inp" id="fNote" maxlength="300" placeholder="Contoh: mohon proses bertahap" data-testid="order-note-input"></textarea></div>
         <div class="field"><label for="fPromo">Kode promo <i>(opsional)</i></label>
           <div class="promo"><input class="inp" id="fPromo" maxlength="20" autocomplete="off" placeholder="Contoh: HEMAT10" data-testid="order-promo-input"><button type="button" class="btn btn-ghost btn-sm" id="promoBtn" data-testid="order-promo-apply-btn">Pakai</button></div>
@@ -920,7 +921,16 @@ textarea.inp{resize:vertical;min-height:70px}
     if (!keepQty) q.value = p.price_per > 1 ? Math.max(p.min_qty, Math.min(p.price_per, q.max)) : p.min_qty;
     $("#qtyUnit").textContent = "(" + p.unit + ")";
     $("#qtyHint").textContent = "Min " + fmt(p.min_qty) + " · maks " + fmt(q.max) + (p.step > 1 ? " · kelipatan " + fmt(p.step) : "");
-    syncTotal();
+    var komen = p.smm_type === "komen";
+    $("#commentsField").hidden = !komen; q.readOnly = komen; $("#qMinus").disabled = komen; $("#qPlus").disabled = komen;
+    if (komen) syncComments(); else syncTotal();
+  }
+  function commentLines() { return $("#fComments").value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean); }
+  function syncComments() {
+    var n = commentLines().length, p = state.current;
+    $("#fQty").value = n;
+    $("#commentsHint").textContent = n + " komentar" + (p ? " · min " + fmt(p.min_qty) + ", maks " + fmt(Math.min(p.max_qty, p.stock)) : "");
+    syncTotal(); recheckPromo();
   }
   function syncTotal() {
     var p = state.current, q = Number($("#fQty").value) || 0, t = $("#fTotal"), sub = p ? totalOf(p, q) : 0, pr = state.promo;
@@ -948,6 +958,7 @@ textarea.inp{resize:vertical;min-height:70px}
   function bindForm() {
     $("#fProduct").addEventListener("change", function () { syncProduct(false); recheckPromo(); });
     $("#fQty").addEventListener("input", function () { syncTotal(); recheckPromo(); });
+    $("#fComments").addEventListener("input", syncComments);
     $("#qMinus").addEventListener("click", function () { stepQty(-1); });
     $("#qPlus").addEventListener("click", function () { stepQty(1); });
     $("#orderForm").addEventListener("submit", submitOrder);
@@ -982,6 +993,7 @@ textarea.inp{resize:vertical;min-height:70px}
     var name = $("#fName").value.trim(), wa = $("#fWa").value.replace(/\D/g, ""), target = $("#fTarget").value.trim();
     if (!p) err = "Pilih produk terlebih dahulu";
     else if (!Number.isInteger(q) || q < p.min_qty || q > Math.min(p.max_qty, p.stock)) { err = "Kuantitas harus antara " + fmt(p.min_qty) + " dan " + fmt(Math.min(p.max_qty, p.stock)); bad.push("#fQty"); }
+    else if (p.smm_type === "komen" && commentLines().some(function (l) { return l.length > 300; })) { err = "Setiap komentar maksimal 300 karakter"; bad.push("#fComments"); }
     else if (p.step > 1 && q % p.step) { err = "Kuantitas harus kelipatan " + fmt(p.step); bad.push("#fQty"); }
     if (!err && name.length < 2) { err = "Nama minimal 2 karakter"; bad.push("#fName"); }
     if (!err && !/^(62|0)\d{8,13}$/.test(wa)) { err = "Nomor WhatsApp tidak valid (contoh 081234567890)"; bad.push("#fWa"); }
@@ -995,6 +1007,7 @@ textarea.inp{resize:vertical;min-height:70px}
     var err = validate(); if (err) { errBox.textContent = err; return; }
     var pay = ($("input[name=pay]:checked") || {}).value;
     var body = {product_id:state.current.id,qty:Number($("#fQty").value),buyer_name:$("#fName").value.trim(),whatsapp:$("#fWa").value.trim(),target:$("#fTarget").value.trim(),note:$("#fNote").value.trim(),payment_method:pay};
+    if (state.current.smm_type === "komen") body.comments = commentLines().join("\n");
     var promoCode = $("#fPromo").value.trim().toUpperCase();
     if (promoCode && !state.promo) { errBox.textContent = "Klik Pakai untuk memeriksa kode promo, atau kosongkan kolomnya"; $("#fPromo").focus(); return; }
     if (state.promo) body.promo_code = state.promo.code;

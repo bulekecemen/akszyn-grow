@@ -8,11 +8,14 @@ import hmac
 import json
 import mimetypes
 import os
+import queue
 import re
 import secrets
 import sqlite3
 import sys
 import threading
+import urllib.error
+import urllib.request
 import time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -127,6 +130,21 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER UNIQUE, order_code TEXT, name TEXT, product_name TEXT,
             rating INTEGER, text TEXT, image TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT);
         """)
+        prcols = {r["name"] for r in c.execute("PRAGMA table_info(products)")}
+        for col, ddl in (("smm_service_id", "TEXT NOT NULL DEFAULT ''"), ("smm_type", "TEXT NOT NULL DEFAULT 'quantity'"),
+                         ("smm_cost", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in prcols:
+                c.execute(f"ALTER TABLE products ADD COLUMN {col} {ddl}")
+        ocols = {r["name"] for r in c.execute("PRAGMA table_info(orders)")}
+        for col, ddl in (("comments", "TEXT NOT NULL DEFAULT ''"), ("smm_order_id", "TEXT NOT NULL DEFAULT ''"),
+                         ("smm_status", "TEXT NOT NULL DEFAULT ''"), ("smm_error", "TEXT NOT NULL DEFAULT ''"),
+                         ("smm_start_count", "TEXT NOT NULL DEFAULT ''"), ("smm_remains", "TEXT NOT NULL DEFAULT ''"),
+                         ("smm_checked_at", "TEXT NOT NULL DEFAULT ''")):
+            if col not in ocols:
+                c.execute(f"ALTER TABLE orders ADD COLUMN {col} {ddl}")
+        for k, v in (("smm_api_key", ""), ("smm_secret_key", ""), ("smm_markup", "30"), ("smm_auto_forward", "1"),
+                     ("smm_auto_status", "1"), ("smm_interval", "120")):
+            c.execute("INSERT OR IGNORE INTO settings VALUES(?,?)", (k, v))
         pcols = {r["name"] for r in c.execute("PRAGMA table_info(promos)")}
         if "public" not in pcols:
             c.execute("ALTER TABLE promos ADD COLUMN public INTEGER NOT NULL DEFAULT 1")
@@ -218,7 +236,7 @@ def normalize_wa(raw):
 def h_products(c, req):
     expire_unpaid(c)
     rows = c.execute("SELECT * FROM products WHERE active=1 ORDER BY id").fetchall()
-    return [product_dict(r) for r in rows]
+    return [{k: v for k, v in product_dict(r).items() if k not in ("smm_service_id", "smm_cost")} for r in rows]
 
 
 def h_settings(c, req):
@@ -260,6 +278,13 @@ def h_order(c, req):
         raise ApiError(400, f"Kuantitas harus kelipatan {p['step']}")
     if qty > p["stock"]:
         raise ApiError(400, "Stok tidak mencukupi")
+    comments = ""
+    if p["smm_type"] == "komen":
+        raw = b.get("comments")
+        lines = [ln.strip() for ln in (raw if isinstance(raw, str) else "").splitlines() if ln.strip()]
+        if len(lines) != qty or any(len(ln) > 300 for ln in lines):
+            raise ApiError(400, f"Isi tepat {qty} komentar (satu per baris, maks 300 karakter per komentar)")
+        comments = "\n".join(lines)
     name = require_str(b, "buyer_name", 2, 60, "Nama")
     wa = normalize_wa(b.get("whatsapp") if isinstance(b.get("whatsapp"), str) else "")
     target = require_str(b, "target", 1, 150, "Tujuan akun")
@@ -283,9 +308,9 @@ def h_order(c, req):
     c.execute("UPDATE products SET stock=stock-? WHERE id=?", (qty, pid))
     c.execute(
         "INSERT INTO orders(code,product_id,product_name,qty,unit,subtotal,discount,promo_code,total,buyer_name,whatsapp,target,note,"
-        "payment_method,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "payment_method,status,created_at,updated_at,comments) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (code, pid, p["name"], qty, p["unit"], subtotal, discount, promo_code, total, name, wa, target, note.strip(), pm,
-         "menunggu_pembayaran", ts, ts))
+         "menunggu_pembayaran", ts, ts, comments))
     return {"ok": True, "code": code, "total": total, "subtotal": subtotal, "discount": discount, "promo_code": promo_code,
             "status": "menunggu_pembayaran", "product_name": p["name"],
             "qty": qty, "unit": p["unit"], "payment": methods[pm], "wa_number": settings["wa_number"], "created_at": ts}
@@ -525,6 +550,15 @@ def h_admin_order_status(c, req):
     o = c.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
     if not o:
         raise ApiError(404, "Pesanan tidak ditemukan")
+    apply_status(c, o, status)
+    forward = status == "dibayar" and smm_should_forward(c, o)
+    if forward:
+        SMM_QUEUE.put(oid)
+    return {"ok": True, "id": oid, "status": status, "smm_queued": forward}
+
+
+def apply_status(c, o, status):
+    oid = o["id"]
     if o["promo_code"] and o["status"] == "batal" and status != "batal":
         pr = c.execute("SELECT quota,used FROM promos WHERE code=?", (o["promo_code"],)).fetchone()
         if pr and pr["quota"] and pr["used"] >= pr["quota"]:
@@ -536,7 +570,6 @@ def h_admin_order_status(c, req):
     elif o["status"] == "batal" and status != "batal":
         c.execute("UPDATE products SET stock=MAX(stock-?,0) WHERE id=?", (o["qty"], o["product_id"]))
     c.execute("UPDATE orders SET status=?, updated_at=? WHERE id=?", (status, now_iso(), oid))
-    return {"ok": True, "id": oid, "status": status}
 
 
 def h_admin_products(c, req):
@@ -560,6 +593,9 @@ def h_admin_product_save(c, req):
         "step": require_int(b, "step", 1, 10**6, "Kelipatan"),
         "stock": require_int(b, "stock", 0, 10**9, "Stok"),
         "active": 0 if b.get("active") is False else 1,
+        "smm_service_id": re.sub(r"\D", "", str(b.get("smm_service_id") or ""))[:12],
+        "smm_type": "komen" if b.get("smm_type") == "komen" else "quantity",
+        "smm_cost": require_int(b, "smm_cost", 0, 10**10, "Harga modal") if b.get("smm_cost") not in (None, "") else 0,
     }
     if fields["min_qty"] > fields["max_qty"]:
         raise ApiError(400, "Minimal tidak boleh melebihi maksimal")
@@ -921,6 +957,274 @@ def h_admin_export(c, req):
     raise ApiError(400, "Jenis laporan tidak valid")
 
 
+# ================= Integrasi pusatpanelsmm.com =================
+SMM_URL = os.environ.get("SMM_API_URL") or "https://pusatpanelsmm.com/api.json.php"
+SMM_FINAL = {"success": "selesai", "canceled": "batal", "cancelled": "batal"}
+SMM_QUEUE = queue.Queue()
+
+
+def smm_settings(c):
+    s = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key LIKE 'smm_%'")}
+    s["smm_api_key"] = os.environ.get("SMM_API_KEY") or s.get("smm_api_key", "")
+    s["smm_secret_key"] = os.environ.get("SMM_SECRET_KEY") or s.get("smm_secret_key", "")
+    return s
+
+
+def smm_call(creds, action, fields=None):
+    """POST multipart/form-data ke panel; sukses dibaca dari 'status' JSON. Dipanggil TANPA memegang _db_lock."""
+    if not creds.get("smm_api_key") or not creds.get("smm_secret_key"):
+        raise ApiError(400, "Kunci API pusatpanelsmm.com belum diisi (Admin → Pengaturan)")
+    payload = {"api_key": creds["smm_api_key"], "secret_key": creds["smm_secret_key"], "action": action}
+    payload.update({k: str(v) for k, v in (fields or {}).items()})
+    boundary = "----akszyn" + secrets.token_hex(12)
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in payload.items()]
+    body = ("".join(parts) + f"--{boundary}--\r\n").encode("utf-8")
+    rq = urllib.request.Request(SMM_URL, data=body, method="POST", headers={
+        "Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": "AkszynStore/1.0"})
+    try:
+        with urllib.request.urlopen(rq, timeout=30) as resp:
+            raw = resp.read()
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(502, f"Gagal terhubung ke pusatpanelsmm.com: {getattr(e, 'reason', e)}")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        raise ApiError(502, "Respon pusatpanelsmm.com bukan JSON")
+    if not isinstance(data, dict) or data.get("status") is not True:
+        d = data.get("data") if isinstance(data, dict) else None
+        raise ApiError(400, "Panel: " + ((d.get("msg") if isinstance(d, dict) else None) or "permintaan ditolak"))
+    return data.get("data")
+
+
+def smm_should_forward(c, o):
+    s = smm_settings(c)
+    p = c.execute("SELECT smm_service_id FROM products WHERE id=?", (o["product_id"],)).fetchone()
+    return s.get("smm_auto_forward") == "1" and bool(p and p["smm_service_id"]) and not o["smm_order_id"] \
+        and o["smm_status"] != "mengirim"
+
+
+def smm_forward(oid):
+    """Kirim satu pesanan ke panel. Klaim atomik dulu agar tidak terkirim dobel."""
+    with _db_lock, db() as c:
+        o = c.execute("SELECT o.*, p.smm_service_id AS sid, p.smm_type AS stype FROM orders o LEFT JOIN products p ON p.id=o.product_id"
+                      " WHERE o.id=?", (oid,)).fetchone()
+        if not o:
+            raise ApiError(404, "Pesanan tidak ditemukan")
+        if o["smm_order_id"]:
+            raise ApiError(400, f"Pesanan sudah diteruskan ke panel (ID {o['smm_order_id']})")
+        if not o["sid"]:
+            raise ApiError(400, "Produk ini belum ditautkan ke ID layanan panel")
+        if o["status"] not in ("dibayar", "diproses"):
+            raise ApiError(400, "Hanya pesanan Dibayar/Diproses yang bisa diteruskan")
+        if not c.execute("UPDATE orders SET smm_status='mengirim', smm_error='' WHERE id=? AND smm_order_id='' AND smm_status<>'mengirim'",
+                         (oid,)).rowcount:
+            raise ApiError(409, "Pesanan sedang dikirim ke panel")
+        creds = smm_settings(c)
+    fields = {"service": o["sid"], "data": o["target"]}
+    if o["stype"] == "komen":
+        fields["komen"] = o["comments"]
+    else:
+        fields["quantity"] = o["qty"]
+    try:
+        res = smm_call(creds, "order", fields)
+        panel_id = str((res or {}).get("id") or "")
+        if not panel_id:
+            raise ApiError(502, "Panel tidak mengembalikan ID order")
+    except ApiError as e:
+        with _db_lock, db() as c:
+            c.execute("UPDATE orders SET smm_status='gagal', smm_error=? WHERE id=?", (e.message[:200], oid))
+        raise
+    with _db_lock, db() as c:
+        c.execute("UPDATE orders SET smm_order_id=?, smm_status='Pending', smm_start_count=?, smm_error='', smm_checked_at=?, "
+                  "status=CASE WHEN status='dibayar' THEN 'diproses' ELSE status END, updated_at=? WHERE id=?",
+                  (panel_id, str(res.get("start_count", "")), now_iso(), now_iso(), oid))
+    return panel_id
+
+
+def smm_check(oid):
+    with _db_lock, db() as c:
+        o = c.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+        if not o or not o["smm_order_id"]:
+            raise ApiError(400, "Pesanan belum diteruskan ke panel")
+        creds = smm_settings(c)
+    st = smm_call(creds, "status", {"id": o["smm_order_id"]}) or {}
+    panel_status = str(st.get("status", ""))
+    with _db_lock, db() as c:
+        o = c.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+        c.execute("UPDATE orders SET smm_status=?, smm_start_count=?, smm_remains=?, smm_checked_at=? WHERE id=?",
+                  (panel_status, str(st.get("start_count", "")), str(st.get("remains", "")), now_iso(), oid))
+        new = SMM_FINAL.get(panel_status.lower())
+        if new and o["status"] in ("dibayar", "diproses") and new != o["status"]:
+            apply_status(c, o, new)
+    return {"smm_status": panel_status, "start_count": st.get("start_count"), "remains": st.get("remains"), "status": new or o["status"]}
+
+
+def smm_worker():
+    """Thread latar: antrean penerusan order + pengecekan status berkala."""
+    last_poll = 0
+    while True:
+        try:
+            oid = SMM_QUEUE.get(timeout=5)
+            try:
+                smm_forward(oid)
+            except ApiError as e:
+                sys.stderr.write(f"[smm] gagal meneruskan order {oid}: {e.message}\n")
+        except queue.Empty:
+            pass
+        try:
+            with _db_lock, db() as c:
+                s = smm_settings(c)
+                interval = max(30, int(s.get("smm_interval") or 120))
+                due = s.get("smm_auto_status") == "1" and time.time() - last_poll >= interval
+                ids = [r["id"] for r in c.execute(
+                    "SELECT id FROM orders WHERE smm_order_id<>'' AND status IN ('dibayar','diproses') "
+                    "AND lower(smm_status) NOT IN ('success','canceled','cancelled','partial') ORDER BY id LIMIT 50")] if due else []
+            if due:
+                last_poll = time.time()
+                for oid in ids:
+                    try:
+                        smm_check(oid)
+                    except ApiError as e:
+                        sys.stderr.write(f"[smm] cek status order {oid}: {e.message}\n")
+        except Exception as e:  # thread tidak boleh mati
+            sys.stderr.write(f"[smm] worker error: {e}\n")
+
+
+def start_smm_worker():
+    if os.environ.get("SMM_WORKER", "1") != "0":
+        threading.Thread(target=smm_worker, name="smm-worker", daemon=True).start()
+
+
+def mask_key(v):
+    return (v[:8] + "...") if v else ""
+
+
+def h_smm_config_get(c, req):
+    s = smm_settings(c)
+    return {"api_key": mask_key(s["smm_api_key"]), "secret_key": mask_key(s["smm_secret_key"]),
+            "from_env": bool(os.environ.get("SMM_API_KEY")), "markup": int(s.get("smm_markup") or 0),
+            "auto_forward": s.get("smm_auto_forward") == "1", "auto_status": s.get("smm_auto_status") == "1",
+            "interval": int(s.get("smm_interval") or 120)}
+
+
+def h_smm_config_save(c, req):
+    b = req["json"]
+    for key, field in (("smm_api_key", "api_key"), ("smm_secret_key", "secret_key")):
+        v = str(b.get(field) or "").strip()
+        if v and not v.endswith("..."):
+            if len(v) > 200:
+                raise ApiError(400, "Kunci terlalu panjang")
+            set_setting(c, key, v)
+    set_setting(c, "smm_markup", str(require_int(b, "markup", 0, 1000, "Markup")))
+    set_setting(c, "smm_interval", str(require_int(b, "interval", 30, 3600, "Interval")))
+    set_setting(c, "smm_auto_forward", "1" if b.get("auto_forward") else "0")
+    set_setting(c, "smm_auto_status", "1" if b.get("auto_status") else "0")
+    return h_smm_config_get(c, req)
+
+
+def with_creds():
+    with _db_lock, db() as c:
+        return smm_settings(c)
+
+
+def h_smm_test(req):
+    p = smm_call(with_creds(), "profile") or {}
+    return {"ok": True, "username": p.get("username"), "balance": p.get("balance")}
+
+
+def guess_kind(cat, name):
+    t = f"{cat} {name}".lower()
+    for k in ("comment", "komen"):
+        if k in t:
+            return "comment"
+    for k, v in (("follower", "followers"), ("subscriber", "followers"), ("like", "likes"), ("view", "views")):
+        if k in t:
+            return v
+    return "lainnya"
+
+
+def h_smm_services(req):
+    s = with_creds()
+    data = smm_call(s, "services")
+    if not isinstance(data, list):
+        raise ApiError(502, "Data layanan panel tidak valid")
+    kws = str(req["json"].get("keyword") or "").lower().split()
+    markup = int(s.get("smm_markup") or 0)
+    with _db_lock, db() as c:
+        linked = {r["smm_service_id"]: r["id"] for r in c.execute("SELECT id,smm_service_id FROM products WHERE smm_service_id<>''")}
+    out = []
+    for sv in data:
+        text = f"{sv.get('category', '')} {sv.get('name', '')}".lower()
+        if kws and not all(k in text for k in kws):
+            continue
+        cost = int(float(sv.get("price") or 0))
+        out.append({"id": str(sv.get("id")), "category": sv.get("category"), "name": sv.get("name"), "note": sv.get("note"),
+                    "min": int(float(sv.get("min") or 1)), "max": int(float(sv.get("max") or 1)), "cost": cost,
+                    "sell": -(-cost * (100 + markup) // 10000) * 100, "logo": sv.get("tipe_logo"), "speed": sv.get("speed"),
+                    "kind": guess_kind(sv.get("category", ""), sv.get("name", "")), "linked_product": linked.get(str(sv.get("id")))})
+        if len(out) >= 200:
+            break
+    return {"total": len(data), "markup": markup, "items": out}
+
+
+def h_smm_import(c, req):
+    b = req["json"]
+    sid = re.sub(r"\D", "", str(b.get("id") or ""))
+    if not sid:
+        raise ApiError(400, "ID layanan panel wajib")
+    if c.execute("SELECT 1 FROM products WHERE smm_service_id=?", (sid,)).fetchone():
+        raise ApiError(400, "Layanan ini sudah diimpor")
+    kind = b.get("kind") if b.get("kind") in ("followers", "likes", "views", "comment", "lainnya") else "lainnya"
+    logo = str(b.get("logo") or "").lower()
+    platform = next((p for p in ("instagram", "tiktok", "youtube") if p in logo or p in str(b.get("category", "")).lower()), "lainnya")
+    mn, mx = require_int(b, "min", 1, 10**8, "Min"), require_int(b, "max", 1, 10**8, "Max")
+    komen = kind == "comment"
+    fields = {"name": require_str(b, "name", 2, 300, "Nama")[:80], "platform": platform, "kind": kind,
+              "description": str(b.get("category") or "")[:240], "price": require_int(b, "sell", 0, 10**10, "Harga jual"),
+              "price_per": 1000, "unit": "komentar" if komen else (kind if kind != "lainnya" else "unit"),
+              "min_qty": mn, "max_qty": min(mx, 10**7), "step": 1, "stock": 10**9 if not komen else 10**6, "active": 1,
+              "smm_service_id": sid, "smm_type": "komen" if komen else "quantity",
+              "smm_cost": require_int(b, "cost", 0, 10**10, "Harga modal")}
+    pid = c.execute(f"INSERT INTO products({','.join(fields)},created_at) VALUES({','.join('?' * (len(fields) + 1))})",
+                    (*fields.values(), now_iso())).lastrowid
+    return product_dict(c.execute("SELECT * FROM products WHERE id=?", (pid,)).fetchone())
+
+
+def h_smm_reprice(req):
+    s = with_creds()
+    data = {str(x.get("id")): x for x in (smm_call(s, "services") or [])}
+    markup = int(s.get("smm_markup") or 0)
+    changed, missing = 0, []
+    with _db_lock, db() as c:
+        for p in c.execute("SELECT id,name,smm_service_id FROM products WHERE smm_service_id<>''").fetchall():
+            sv = data.get(p["smm_service_id"])
+            if not sv:
+                missing.append(p["name"])
+                continue
+            cost = int(float(sv.get("price") or 0))
+            c.execute("UPDATE products SET smm_cost=?, price=?, min_qty=MAX(min_qty,?) WHERE id=?",
+                      (cost, -(-cost * (100 + markup) // 10000) * 100, int(float(sv.get("min") or 1)), p["id"]))
+            changed += 1
+    return {"updated": changed, "missing": missing, "markup": markup}
+
+
+def h_smm_forward(req):
+    oid = require_int(req["json"], "id", 1, 10**12, "ID pesanan")
+    return {"ok": True, "smm_order_id": smm_forward(oid)}
+
+
+def h_smm_check(req):
+    return smm_check(require_int(req["json"], "id", 1, 10**12, "ID pesanan"))
+
+
+NOLOCK = {
+    ("POST", "/api/admin/smm/test"): h_smm_test,
+    ("POST", "/api/admin/smm/services"): h_smm_services,
+    ("POST", "/api/admin/smm/reprice"): h_smm_reprice,
+    ("POST", "/api/admin/smm/forward"): h_smm_forward,
+    ("POST", "/api/admin/smm/check"): h_smm_check,
+}
+
 ROUTES = {
     ("GET", "/api/products"): (h_products, False),
     ("GET", "/api/settings"): (h_settings, False),
@@ -947,6 +1251,9 @@ ROUTES = {
     ("POST", "/api/admin/reviews/status"): (h_admin_review_status, True),
     ("POST", "/api/admin/reviews/delete"): (h_admin_review_delete, True),
     ("GET", "/api/promos/active"): (h_public_promos, False),
+    ("GET", "/api/admin/smm/config"): (h_smm_config_get, True),
+    ("POST", "/api/admin/smm/config"): (h_smm_config_save, True),
+    ("POST", "/api/admin/smm/import"): (h_smm_import, True),
     ("GET", "/api/qris-image"): (h_qris_image, False),
     ("POST", "/api/admin/content"): (h_admin_content_save, True),
     ("POST", "/api/admin/qris"): (h_admin_qris_upload, True),
@@ -989,6 +1296,9 @@ def handle(method, path, headers, body, ip="?"):
         route = (lambda c, r: h_admin_proof(c, r, int(pf.group(1))), True)
     else:
         route = ROUTES.get((method, path))
+    nolock = NOLOCK.get((method, path))
+    if nolock:
+        route = (nolock, True)
     if not route and not (m and method == "POST"):
         return json_response(404, {"error": "Endpoint tidak ditemukan"})
     if method == "POST":
@@ -1008,7 +1318,9 @@ def handle(method, path, headers, body, ip="?"):
                 req["user"] = current_user(c, req)
                 if not req["user"]:
                     raise ApiError(401, "Tidak terautentikasi")
-            result = h_admin_product_delete(c, req, int(m.group(1))) if m else route[0](c, req)
+            result = None if nolock else h_admin_product_delete(c, req, int(m.group(1))) if m else route[0](c, req)
+        if nolock:
+            result = nolock(req)
     except ApiError as e:
         return json_response(e.status, {"error": e.message})
     if isinstance(result, RawResponse):
@@ -1065,6 +1377,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 init_db()
+start_smm_worker()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT") or (sys.argv[1] if len(sys.argv) > 1 else 8000))
