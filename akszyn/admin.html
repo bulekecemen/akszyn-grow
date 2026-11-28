@@ -406,7 +406,8 @@ tr.fresh{animation:fresh 2.4s ease}
 
     <div class="view hidden" id="v-products">
       <div class="box">
-        <div class="box-head"><h2>Kelola produk</h2>
+        <div class="box-head"><div><h2>Kelola produk</h2><p class="muted" style="margin:4px 0 0" id="pScope" data-testid="products-scope">Produk manual & hasil impor. Cari untuk menampilkan layanan katalog otomatis.</p></div>
+          <input class="inp inp-sm" id="pSearch" type="search" placeholder="Cari produk / kategori / ID panel" style="max-width:260px" data-testid="products-search-input">
           <div class="tools"><button class="btn btn-ghost btn-xs" id="smmRepriceBtn" data-testid="smm-reprice-btn"><svg class="ico"><use href="#i-refresh"/></svg>Perbarui harga tertaut</button><button class="btn btn-ghost btn-xs" id="smmImportBtn" data-testid="smm-import-open-btn"><svg class="ico"><use href="#i-download"/></svg>Ambil dari Panel</button><button class="btn btn-primary btn-xs" id="addProductBtn" data-testid="add-product-btn"><svg class="ico"><use href="#i-plus"/></svg>Tambah Produk</button></div>
         </div>
         <div class="tbl-wrap">
@@ -483,10 +484,21 @@ tr.fresh{animation:fresh 2.4s ease}
           <div class="field"><label for="smBalMin">Peringatkan jika saldo panel di bawah (Rp)</label><input class="inp" id="smBalMin" type="number" min="0" step="1000" data-testid="smm-balance-min-input"><small class="muted" id="smBalInfo" data-testid="smm-balance-info"></small></div>
           <label class="sw" style="margin-bottom:8px"><input type="checkbox" id="smAuto" data-testid="smm-auto-forward-checkbox">Teruskan otomatis saat pesanan ditandai Dibayar</label>
           <label class="sw" style="margin-bottom:14px"><input type="checkbox" id="smAutoSt" data-testid="smm-auto-status-checkbox">Perbarui status toko otomatis (Success → Selesai, Canceled → Batal)</label>
+          <div class="field" style="padding:14px;border:1px solid var(--line);border-radius:14px" data-testid="smm-catalog-box">
+            <label class="sw" style="margin-bottom:8px"><input type="checkbox" id="smCat" data-testid="smm-catalog-auto-checkbox">Tampilkan semua layanan panel di toko & sinkron otomatis</label>
+            <div class="acts" style="align-items:center"><span class="muted">Sinkron tiap</span><input class="inp inp-sm" id="smCatH" type="number" min="1" max="168" style="width:80px" data-testid="smm-catalog-hours-input"><span class="muted">jam</span>
+              <button class="btn btn-ghost btn-xs" type="button" id="smCatSync" data-testid="smm-catalog-sync-btn"><svg class="ico"><use href="#i-refresh"/></svg>Sinkron sekarang</button></div>
+            <small class="muted" id="smCatInfo" data-testid="smm-catalog-info"></small>
+          </div>
           <p class="muted" id="smInfo" data-testid="smm-info"></p>
           <p class="err" id="smErr" role="alert" data-testid="smm-error"></p>
           <div class="acts"><button class="btn btn-primary" type="submit" data-testid="smm-save-btn">Simpan integrasi</button><button class="btn btn-ghost" type="button" id="smTest" data-testid="smm-test-btn">Tes koneksi & cek saldo</button></div>
         </form>
+        <div class="box" data-testid="gateway-box">
+          <div class="box-head"><div><h2>Pembayaran otomatis (Midtrans)</h2><p class="muted" style="margin:4px 0 0">Pembeli bayar via QRIS / e-wallet / VA, pesanan langsung Dibayar & diteruskan ke panel tanpa bukti transfer.</p></div><span class="badge" id="gwBadge" data-testid="gateway-status-badge">-</span></div>
+          <p class="muted" id="gwInfo" data-testid="gateway-info"></p>
+          <div class="field"><label>URL notifikasi (tempel di Midtrans → Settings → Payment → Notification URL)</label><input class="inp" id="gwUrl" readonly data-testid="gateway-notify-url"></div>
+        </div>
         <form class="box" id="setForm" novalidate>
           <div class="box-head"><h2>Pembayaran & kontak</h2></div>
           <div class="field"><label for="sWa">Nomor WhatsApp CS</label><input class="inp" id="sWa" placeholder="6281234567890" data-testid="settings-wa-input"></div>
@@ -646,7 +658,7 @@ tr.fresh{animation:fresh 2.4s ease}
   });
   $("#logoutBtn").addEventListener("click", function () { api("/api/logout", {}).catch(function () {}).then(showLogin); });
 
-  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); loadTop(); loadPromos(); loadReviews(); loadSmm(); startBalance(); startNotify(); }
+  function loadAll() { loadStats(); loadOrders(); loadProducts(); loadSettings(); loadContent(); loadChart(); loadTop(); loadPromos(); loadReviews(); loadSmm(); loadGateway(); startBalance(); startNotify(); }
   function loadStats() {
     return api("/api/admin/stats").then(function (s) {
       $("#sOrders").textContent = fmt(s.total_orders); $("#sRevenue").textContent = rupiah(s.revenue);
@@ -714,7 +726,7 @@ tr.fresh{animation:fresh 2.4s ease}
   });
 
   /* ---------- Produk ---------- */
-  function loadProducts() { return api("/api/admin/products").then(function (d) { state.products = d; renderProducts(); if (state.orders.length) renderOrders(); }).catch(function () {}); }
+  function loadProducts() { var q = ($("#pSearch").value || "").trim(); return api("/api/admin/products" + (q ? "?q=" + encodeURIComponent(q) : "")).then(function (d) { state.products = d; renderProducts(); if (state.orders.length) renderOrders(); }).catch(function () {}); }
   function renderProducts() {
     $("#pBody").innerHTML = state.products.length ? state.products.map(function (p) {
       return '<tr class="' + (p.active ? "" : "off") + '" data-testid="product-row-' + p.id + '"><td><b>' + esc(p.name) + "</b><small>per " + fmt(p.price_per) + " " + esc(p.unit) + " · min " + fmt(p.min_qty) + "</small>" +
@@ -1042,10 +1054,14 @@ tr.fresh{animation:fresh 2.4s ease}
 
   /* ---------- Integrasi pusatpanelsmm ---------- */
   function smmCell(o) {
+    var pay = o.payment_method === "otomatis" ? '<span class="smm-cell" data-testid="order-pay-' + o.id + '">Midtrans <b>' + esc(o.pay_status || "belum dibayar") + "</b>" + (o.pay_type ? " · " + esc(o.pay_type) : "") + "</span>" : "";
+    return pay + smmCell0(o);
+  }
+  function smmCell0(o) {
     if (o.smm_order_id) return '<span class="smm-cell" data-testid="order-smm-' + o.id + '">Panel <b>#' + esc(o.smm_order_id) + "</b> · " + esc(o.smm_status || "-") +
       (o.smm_remains !== "" ? " · sisa " + esc(o.smm_remains) : "") + '<br><button type="button" class="btn btn-ghost js-smm-check" data-id="' + o.id + '" data-testid="order-smm-check-' + o.id + '">Cek panel</button></span>';
     if (o.smm_status === "mengirim") return '<span class="smm-cell" data-testid="order-smm-' + o.id + '">Mengirim ke panel...</span>';
-    var linked = state.products && state.products.some(function (p) { return p.id === o.product_id && p.smm_service_id; });
+    var linked = o.smm_linked;
     if (!linked || ["dibayar","diproses"].indexOf(o.status) < 0) return o.smm_error ? '<span class="smm-cell bad" data-testid="order-smm-' + o.id + '"><b>Gagal:</b> ' + esc(o.smm_error) + "</span>" : "";
     return '<span class="smm-cell' + (o.smm_error ? " bad" : "") + '" data-testid="order-smm-' + o.id + '">' + (o.smm_error ? "<b>Gagal:</b> " + esc(o.smm_error) + "<br>" : "") +
       '<button type="button" class="btn btn-ok js-smm-fwd" data-id="' + o.id + '" data-testid="order-smm-forward-' + o.id + '">' + (o.smm_error ? "Kirim ulang ke panel" : "Kirim ke panel") + "</button></span>";
@@ -1053,13 +1069,14 @@ tr.fresh{animation:fresh 2.4s ease}
   function loadSmm() {
     return api("/api/admin/smm/config").then(function (s) {
       $("#smKey").value = s.api_key; $("#smSecret").value = s.secret_key; $("#smMarkup").value = s.markup; $("#smInterval").value = s.interval; $("#smBalMin").value = s.balance_min;
+      $("#smCat").checked = s.catalog_auto; $("#smCatH").value = s.catalog_hours; catInfo(s.catalog_result);
       $("#smAuto").checked = s.auto_forward; $("#smAutoSt").checked = s.auto_status;
       $("#smInfo").textContent = s.from_env ? "Kunci dibaca dari variabel lingkungan server (SMM_API_KEY / SMM_SECRET_KEY)." : (s.api_key ? "Kunci tersimpan (disamarkan). Kosongkan/biarkan untuk tidak mengubah." : "Kunci belum diisi.");
     }).catch(function () {});
   }
   $("#smmForm").addEventListener("submit", function (e) {
     e.preventDefault(); $("#smErr").textContent = ""; var btn = e.submitter; busy(btn, true);
-    api("/api/admin/smm/config", {api_key:$("#smKey").value, secret_key:$("#smSecret").value, markup:$("#smMarkup").value, interval:$("#smInterval").value, balance_min:$("#smBalMin").value,
+    api("/api/admin/smm/config", {api_key:$("#smKey").value, secret_key:$("#smSecret").value, markup:$("#smMarkup").value, interval:$("#smInterval").value, balance_min:$("#smBalMin").value, catalog_auto:$("#smCat").checked, catalog_hours:$("#smCatH").value,
       auto_forward:$("#smAuto").checked, auto_status:$("#smAutoSt").checked}).then(function () { toast("Integrasi disimpan"); loadSmm(); loadBalance(); })
       .catch(function (ex) { $("#smErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
@@ -1068,6 +1085,22 @@ tr.fresh{animation:fresh 2.4s ease}
     api("/api/admin/smm/test", {}).then(function (d) { $("#smInfo").textContent = "Terhubung sebagai " + (d.username || "-") + " · saldo panel " + rupiah(Number(d.balance) || 0); toast("Koneksi panel berhasil"); loadBalance(); })
       .catch(function (ex) { $("#smErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
+  function catInfo(r) {
+    $("#smCatInfo").textContent = r ? "Terakhir sinkron " + new Date(r.at).toLocaleString("id-ID", {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) + " · " + fmt(r.total) + " layanan di panel · +" + fmt(r.added) + " baru, " + fmt(r.updated) + " diperbarui, " + fmt(r.hidden) + " disembunyikan · markup " + r.markup + "%" : "Belum pernah sinkron.";
+  }
+  $("#smCatSync").addEventListener("click", function () {
+    var btn = this; busy(btn, true); $("#smCatInfo").textContent = "Mengambil semua layanan dari panel...";
+    api("/api/admin/smm/catalog/sync", {}).then(function (r) { catInfo(r); toast(fmt(r.total) + " layanan panel tersinkron ke toko"); loadStats(); })
+      .catch(function (ex) { $("#smCatInfo").textContent = ex.message; }).then(function () { busy(btn, false); });
+  });
+  var pst; $("#pSearch").addEventListener("input", function () { clearTimeout(pst); pst = setTimeout(loadProducts, 350); });
+  function loadGateway() {
+    return api("/api/admin/gateway").then(function (g) {
+      $("#gwBadge").textContent = g.enabled ? "Aktif · " + g.mode : "Belum aktif"; $("#gwBadge").className = "badge " + (g.enabled ? "b-on" : "b-off");
+      $("#gwInfo").textContent = g.enabled ? "Server key " + g.server_key + " · client key " + g.client_key + ". Pembayaran manual otomatis disembunyikan dari pembeli." : (g.keys_set ? "Kunci Midtrans yang tersimpan tidak valid (server key harus diawali Mid-server- / SB-Mid-server-). Toko sementara memakai pembayaran manual." : "Kunci Midtrans belum dipasang, toko masih memakai pembayaran manual + bukti transfer.");
+      $("#gwUrl").value = g.notify_url;
+    }).catch(function () {});
+  }
   var balT = null;
   function renderBalance(b) {
     var info = b.balance === null ? "Saldo belum dicek." : "Saldo terakhir " + rupiah(b.balance) + " · dicek " + new Date(b.checked_at).toLocaleString("id-ID", {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});

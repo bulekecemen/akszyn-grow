@@ -166,7 +166,9 @@ h1{font-size:clamp(36px,5vw,56px);font-weight:800;margin:18px 0 14px}
       '<div class="res-head"><div><small>No. transaksi</small><h2 data-testid="track-result-code">' + esc(o.code) + '</h2></div><span class="pill st-' + o.status + '" data-testid="track-status">' + esc(o.status_label) + "</span></div>" +
       (o.status === "batal" ? '<div class="cancel" data-testid="track-cancelled"><svg class="ico" style="color:var(--pink)"><use href="#i-x"/></svg><div><b>Pesanan dibatalkan.</b> Jika kamu sudah membayar, hubungi CS dengan nomor transaksi ini untuk pengembalian dana.</div></div>' : timeline(o)) +
       progress(o) +
-      (o.status === "menunggu_pembayaran" ? '<p class="hint" data-testid="track-pay-hint" style="margin:0 0 18px">' + (o.proof_uploaded ? "Bukti transfer sudah diterima, menunggu konfirmasi admin." : "Belum ada bukti transfer. Unggah lewat menu <b>Kirim Bukti</b> di halaman toko.") + "</p>" : "") +
+      (o.status === "menunggu_pembayaran" && o.auto_pay ? '<p class="hint" data-testid="track-pay-hint" style="margin:0 0 14px">Pembayaran belum diterima. Setelah dibayar, pesanan diproses otomatis tanpa bukti transfer.</p>' +
+        (o.pay_url ? '<a class="btn btn-primary btn-sm" style="margin-bottom:18px" href="' + esc(o.pay_url) + '" data-testid="track-pay-now-btn">Lanjutkan pembayaran</a>' : "") :
+      o.status === "menunggu_pembayaran" ? '<p class="hint" data-testid="track-pay-hint" style="margin:0 0 18px">' + (o.proof_uploaded ? "Bukti transfer sudah diterima, menunggu konfirmasi admin." : "Belum ada bukti transfer. Unggah lewat menu <b>Kirim Bukti</b> di halaman toko.") + "</p>" : "") +
       '<div class="inv">' +
         "<div><span>Layanan</span><b data-testid=\"track-product\">" + esc(o.product_name) + "</b></div>" +
         "<div><span>Jumlah</span><b>" + fmt(o.qty) + " " + esc(o.unit) + "</b></div>" +

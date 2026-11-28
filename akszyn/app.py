@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Akszyn Store backend - hanya modul standar Python (http.server + sqlite3)."""
 import base64
+import urllib.parse
 import csv
 import hashlib
 import io
@@ -133,14 +134,18 @@ def init_db():
         """)
         prcols = {r["name"] for r in c.execute("PRAGMA table_info(products)")}
         for col, ddl in (("smm_service_id", "TEXT NOT NULL DEFAULT ''"), ("smm_type", "TEXT NOT NULL DEFAULT 'quantity'"),
-                         ("smm_cost", "INTEGER NOT NULL DEFAULT 0")):
+                         ("smm_cost", "INTEGER NOT NULL DEFAULT 0"), ("category", "TEXT NOT NULL DEFAULT ''"),
+                         ("smm_auto", "INTEGER NOT NULL DEFAULT 0")):
             if col not in prcols:
                 c.execute(f"ALTER TABLE products ADD COLUMN {col} {ddl}")
         ocols = {r["name"] for r in c.execute("PRAGMA table_info(orders)")}
         for col, ddl in (("comments", "TEXT NOT NULL DEFAULT ''"), ("smm_order_id", "TEXT NOT NULL DEFAULT ''"),
                          ("smm_status", "TEXT NOT NULL DEFAULT ''"), ("smm_error", "TEXT NOT NULL DEFAULT ''"),
                          ("smm_start_count", "TEXT NOT NULL DEFAULT ''"), ("smm_remains", "TEXT NOT NULL DEFAULT ''"),
-                         ("smm_checked_at", "TEXT NOT NULL DEFAULT ''"), ("cost", "INTEGER NOT NULL DEFAULT 0")):
+                         ("smm_checked_at", "TEXT NOT NULL DEFAULT ''"), ("cost", "INTEGER NOT NULL DEFAULT 0"),
+                         ("pay_token", "TEXT NOT NULL DEFAULT ''"), ("pay_url", "TEXT NOT NULL DEFAULT ''"),
+                         ("pay_status", "TEXT NOT NULL DEFAULT ''"), ("pay_type", "TEXT NOT NULL DEFAULT ''"),
+                         ("paid_at", "TEXT NOT NULL DEFAULT ''")):
             if col not in ocols:
                 c.execute(f"ALTER TABLE orders ADD COLUMN {col} {ddl}")
                 if col == "cost":
@@ -148,7 +153,8 @@ def init_db():
                               " AND p.smm_cost>0) WHERE EXISTS(SELECT 1 FROM products p WHERE p.id=orders.product_id AND p.smm_cost>0)")
         for k, v in (("smm_api_key", ""), ("smm_secret_key", ""), ("smm_markup", "30"), ("smm_auto_forward", "1"),
                      ("smm_auto_status", "1"), ("smm_interval", "120"),
-                     ("smm_balance_min", "50000"), ("smm_balance", ""), ("smm_balance_at", "")):
+                     ("smm_balance_min", "50000"), ("smm_balance", ""), ("smm_balance_at", ""),
+                     ("smm_catalog_auto", "1"), ("smm_catalog_hours", "6"), ("smm_catalog_at", ""), ("smm_catalog_result", "")):
             c.execute("INSERT OR IGNORE INTO settings VALUES(?,?)", (k, v))
         pcols = {r["name"] for r in c.execute("PRAGMA table_info(promos)")}
         if "public" not in pcols:
@@ -238,14 +244,71 @@ def normalize_wa(raw):
 
 # ---------- handlers ----------
 
+HIDDEN_PRODUCT_FIELDS = ("smm_service_id", "smm_cost", "created_at")
+
+
+def public_product(r):
+    return {k: v for k, v in product_dict(r).items() if k not in HIDDEN_PRODUCT_FIELDS}
+
+
 def h_products(c, req):
     expire_unpaid(c)
-    rows = c.execute("SELECT * FROM products WHERE active=1 ORDER BY id").fetchall()
-    return [{k: v for k, v in product_dict(r).items() if k not in ("smm_service_id", "smm_cost")} for r in rows]
+    rows = c.execute("SELECT * FROM products WHERE active=1 AND smm_auto=0 ORDER BY id").fetchall()
+    return [public_product(r) for r in rows]
+
+
+def h_catalog(c, req):
+    plats = [{"k": r["platform"], "n": r["n"]} for r in c.execute(
+        "SELECT platform, COUNT(*) n FROM products WHERE active=1 GROUP BY platform ORDER BY n DESC")]
+    cats = [{"name": r["category"] or "Lainnya", "platform": r["platform"], "n": r["n"], "min_price": r["mp"]} for r in c.execute(
+        "SELECT category, platform, COUNT(*) n, MIN(price) mp FROM products WHERE active=1 GROUP BY category, platform ORDER BY platform, category")]
+    return {"total": sum(p["n"] for p in plats), "platforms": plats, "categories": cats}
+
+
+def h_catalog_items(c, req):
+    q = req["query"]
+    where, args = ["active=1"], []
+    if q.get("platform"):
+        where.append("platform=?"); args.append(q["platform"][:30])
+    if q.get("category"):
+        where.append("(CASE WHEN category='' THEN 'Lainnya' ELSE category END)=?"); args.append(q["category"][:120])
+    for w in (q.get("q") or "").lower().split()[:5]:
+        where.append("lower(name || ' ' || category) LIKE ?"); args.append(f"%{w[:40]}%")
+    try:
+        limit, offset = min(max(int(q.get("limit", 24)), 1), 200), max(int(q.get("offset", 0)), 0)
+    except ValueError:
+        raise ApiError(400, "Parameter limit/offset harus angka")
+    sql = " WHERE " + " AND ".join(where)
+    total = c.execute("SELECT COUNT(*) FROM products" + sql, args).fetchone()[0]
+    rows = c.execute("SELECT * FROM products" + sql + " ORDER BY smm_auto, category, price, id LIMIT ? OFFSET ?", args + [limit, offset]).fetchall()
+    return {"total": total, "items": [public_product(r) for r in rows]}
+
+
+def mt_keys():
+    sk, ck = os.environ.get("MIDTRANS_SERVER_KEY") or "", os.environ.get("MIDTRANS_CLIENT_KEY") or ""
+    return sk, ck, not sk.startswith("SB-")
+
+
+def mt_keys_valid():
+    sk, ck, _ = mt_keys()
+    return sk.startswith(("Mid-server-", "SB-Mid-server-")) and ck.startswith(("Mid-client-", "SB-Mid-client-"))
+
+
+def gateway_on():
+    return mt_keys_valid()
+
+
+AUTO_PAY = {"id": "otomatis", "name": "Bayar Otomatis", "account": "QRIS · GoPay · ShopeePay · DANA · Virtual Account", "holder": "Midtrans"}
 
 
 def h_settings(c, req):
-    return get_settings(c)
+    s = get_settings(c)
+    sk, ck, prod = mt_keys()
+    s["gateway"] = {"enabled": gateway_on(), "client_key": ck if gateway_on() else "",
+                    "snap_js": ("https://app.midtrans.com" if prod else "https://app.sandbox.midtrans.com") + "/snap/snap.js"}
+    if gateway_on():
+        s["payments"] = [AUTO_PAY]
+    return s
 
 
 def h_public_stats(c, req):
@@ -297,7 +360,7 @@ def h_order(c, req):
     if not isinstance(note, str) or len(note) > 300:
         raise ApiError(400, "Catatan maksimal 300 karakter")
     settings = get_settings(c)
-    methods = {m["id"]: m for m in settings["payments"]}
+    methods = {"otomatis": AUTO_PAY} if gateway_on() else {m["id"]: m for m in settings["payments"]}
     pm = b.get("payment_method") or ""
     if pm not in methods:
         raise ApiError(400, "Metode pembayaran tidak valid")
@@ -318,7 +381,8 @@ def h_order(c, req):
          "menunggu_pembayaran", ts, ts, comments, calc_total(p["smm_cost"], 1000, qty) if p["smm_cost"] else 0))
     return {"ok": True, "code": code, "total": total, "subtotal": subtotal, "discount": discount, "promo_code": promo_code,
             "status": "menunggu_pembayaran", "product_name": p["name"],
-            "qty": qty, "unit": p["unit"], "payment": methods[pm], "wa_number": settings["wa_number"], "created_at": ts}
+            "qty": qty, "unit": p["unit"], "payment": methods[pm], "wa_number": settings["wa_number"], "created_at": ts,
+            "auto_pay": pm == "otomatis"}
 
 
 def h_login(c, req):
@@ -542,8 +606,9 @@ def h_admin_stats(c, req):
 
 def h_admin_orders(c, req):
     expire_unpaid(c)
-    rows = c.execute("SELECT * FROM orders ORDER BY id DESC LIMIT 500").fetchall()
-    return [{k: r[k] for k in r.keys()} for r in rows]
+    rows = c.execute("SELECT o.*, COALESCE(p.smm_service_id,'')<>'' AS smm_linked FROM orders o LEFT JOIN products p ON p.id=o.product_id"
+                     " ORDER BY o.id DESC LIMIT 500").fetchall()
+    return [{k: r[k] for k in r.keys() if k not in ("pay_token",)} | {"smm_linked": bool(r["smm_linked"])} for r in rows]
 
 
 def h_admin_order_status(c, req):
@@ -578,7 +643,12 @@ def apply_status(c, o, status):
 
 
 def h_admin_products(c, req):
-    rows = c.execute("SELECT * FROM products ORDER BY active DESC, id").fetchall()
+    kw = (req["query"].get("q") or "").lower().split()[:5]
+    if kw:
+        rows = c.execute("SELECT * FROM products WHERE " + " AND ".join(["lower(name || ' ' || category || ' ' || smm_service_id) LIKE ?"] * len(kw)) +
+                         " ORDER BY active DESC, id LIMIT 100", [f"%{w[:40]}%" for w in kw]).fetchall()
+    else:
+        rows = c.execute("SELECT * FROM products WHERE smm_auto=0 ORDER BY active DESC, id").fetchall()
     return [product_dict(r) for r in rows]
 
 
@@ -1084,6 +1154,8 @@ def smm_refresh_balance(creds=None):
 
 
 _balance_next = [0]
+_pay_next = [0]
+_catalog_next = [0]
 
 
 def smm_worker():
@@ -1114,6 +1186,28 @@ def smm_worker():
                         smm_check(oid)
                     except ApiError as e:
                         sys.stderr.write(f"[smm] cek status order {oid}: {e.message}\n")
+            if time.time() >= _pay_next[0] and gateway_on():
+                _pay_next[0] = time.time() + 60
+                with _db_lock, db() as c:
+                    codes = [r["code"] for r in c.execute("SELECT code FROM orders WHERE payment_method='otomatis' AND status='menunggu_pembayaran'"
+                                                          " AND pay_token<>'' ORDER BY id DESC LIMIT 30")]
+                for code in codes:
+                    try:
+                        mt_reconcile(code)
+                    except ApiError as e:
+                        sys.stderr.write(f"[midtrans] cek {code}: {e.message}\n")
+            if time.time() >= _catalog_next[0]:
+                creds = with_creds()
+                _catalog_next[0] = time.time() + 600
+                if creds.get("smm_catalog_auto") == "1" and creds.get("smm_api_key") and creds.get("smm_secret_key"):
+                    last = creds.get("smm_catalog_at") or ""
+                    hours = max(1, int(creds.get("smm_catalog_hours") or 6))
+                    if not last or (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() >= hours * 3600:
+                        try:
+                            r = smm_sync_catalog(creds)
+                            sys.stderr.write(f"[smm] katalog disinkron: {r}\n")
+                        except ApiError as e:
+                            sys.stderr.write(f"[smm] sinkron katalog: {e.message}\n")
             if time.time() >= _balance_next[0]:
                 creds = with_creds()
                 if creds.get("smm_api_key") and creds.get("smm_secret_key"):
@@ -1142,7 +1236,9 @@ def h_smm_config_get(c, req):
     return {"api_key": mask_key(s["smm_api_key"]), "secret_key": mask_key(s["smm_secret_key"]),
             "from_env": bool(os.environ.get("SMM_API_KEY")), "markup": int(s.get("smm_markup") or 0),
             "auto_forward": s.get("smm_auto_forward") == "1", "auto_status": s.get("smm_auto_status") == "1",
-            "interval": int(s.get("smm_interval") or 120), "balance_min": int(s.get("smm_balance_min") or 0)}
+            "interval": int(s.get("smm_interval") or 120), "balance_min": int(s.get("smm_balance_min") or 0),
+            "catalog_auto": s.get("smm_catalog_auto") == "1", "catalog_hours": int(s.get("smm_catalog_hours") or 6),
+            "catalog_result": json.loads(s.get("smm_catalog_result") or "null")}
 
 
 def h_smm_config_save(c, req):
@@ -1158,6 +1254,10 @@ def h_smm_config_save(c, req):
     if b.get("balance_min") not in (None, ""):
         set_setting(c, "smm_balance_min", str(require_int(b, "balance_min", 0, 10**10, "Batas saldo")))
     set_setting(c, "smm_auto_forward", "1" if b.get("auto_forward") else "0")
+    if "catalog_auto" in b:
+        set_setting(c, "smm_catalog_auto", "1" if b.get("catalog_auto") else "0")
+    if b.get("catalog_hours") not in (None, ""):
+        set_setting(c, "smm_catalog_hours", str(require_int(b, "catalog_hours", 1, 168, "Interval sinkron katalog")))
     set_setting(c, "smm_auto_status", "1" if b.get("auto_status") else "0")
     return h_smm_config_get(c, req)
 
@@ -1219,6 +1319,11 @@ def h_order_track(req):
         o = c.execute("SELECT * FROM orders WHERE code=? AND whatsapp=?", (code, wa)).fetchone()
     if not o:
         raise ApiError(404, "Pesanan tidak ditemukan. Periksa nomor transaksi dan nomor WhatsApp")
+    if o["payment_method"] == "otomatis" and o["status"] == "menunggu_pembayaran" and o["pay_token"] and gateway_on():
+        try:
+            o = mt_reconcile(o["code"]) or o
+        except ApiError:
+            pass
     fresh = o["smm_checked_at"]
     stale = not fresh or (datetime.now(timezone.utc) - datetime.fromisoformat(fresh)).total_seconds() > 60
     if o["smm_order_id"] and o["status"] in ("dibayar", "diproses") and stale \
@@ -1241,7 +1346,9 @@ def h_order_track(req):
             "panel_status": o["smm_status"] if o["smm_order_id"] else "", "start_count": o["smm_start_count"],
             "remains": remains, "delivered": delivered,
             "progress": 100 if o["status"] == "selesai" else (round(delivered * 100 / o["qty"]) if delivered is not None and o["qty"] else None),
-            "checked_at": o["smm_checked_at"] if o["smm_order_id"] else ""}
+            "checked_at": o["smm_checked_at"] if o["smm_order_id"] else "",
+            "auto_pay": o["payment_method"] == "otomatis", "pay_status": o["pay_status"],
+            "pay_url": o["pay_url"] if o["status"] == "menunggu_pembayaran" else "", "paid_at": o["paid_at"]}
 
 
 def guess_kind(cat, name):
@@ -1288,7 +1395,7 @@ def h_smm_import(c, req):
         raise ApiError(400, "Layanan ini sudah diimpor")
     kind = b.get("kind") if b.get("kind") in ("followers", "likes", "views", "comment", "lainnya") else "lainnya"
     logo = str(b.get("logo") or "").lower()
-    platform = next((p for p in ("instagram", "tiktok", "youtube") if p in logo or p in str(b.get("category", "")).lower()), "lainnya")
+    platform = detect_platform(logo, b.get("category"), b.get("name"))
     mn, mx = require_int(b, "min", 1, 10**8, "Min"), require_int(b, "max", 1, 10**8, "Max")
     komen = kind == "comment"
     fields = {"name": require_str(b, "name", 2, 300, "Nama")[:80], "platform": platform, "kind": kind,
@@ -1296,7 +1403,7 @@ def h_smm_import(c, req):
               "price_per": 1000, "unit": "komentar" if komen else (kind if kind != "lainnya" else "unit"),
               "min_qty": mn, "max_qty": min(mx, 10**7), "step": 1, "stock": 10**9 if not komen else 10**6, "active": 1,
               "smm_service_id": sid, "smm_type": "komen" if komen else "quantity",
-              "smm_cost": require_int(b, "cost", 0, 10**10, "Harga modal")}
+              "smm_cost": require_int(b, "cost", 0, 10**10, "Harga modal"), "category": str(b.get("category") or "")[:120]}
     pid = c.execute(f"INSERT INTO products({','.join(fields)},created_at) VALUES({','.join('?' * (len(fields) + 1))})",
                     (*fields.values(), now_iso())).lastrowid
     return product_dict(c.execute("SELECT * FROM products WHERE id=?", (pid,)).fetchone())
@@ -1329,6 +1436,214 @@ def h_smm_check(req):
     return smm_check(require_int(req["json"], "id", 1, 10**12, "ID pesanan"))
 
 
+# ================= Pembayaran otomatis Midtrans Snap =================
+def mt_call(method, url, payload=None):
+    sk, _, _ = mt_keys()
+    if not sk:
+        raise ApiError(400, "Pembayaran otomatis belum dikonfigurasi")
+    rq = urllib.request.Request(url, data=json.dumps(payload).encode() if payload is not None else None, method=method, headers={
+        "Accept": "application/json", "Content-Type": "application/json",
+        "Authorization": "Basic " + base64.b64encode((sk + ":").encode()).decode()})
+    try:
+        with urllib.request.urlopen(rq, timeout=20) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            d = json.loads(e.read().decode("utf-8"))
+        except ValueError:
+            d = {}
+        if d.get("status_code"):
+            return d
+        raise ApiError(424, "Midtrans: " + "; ".join(d.get("error_messages") or [str(e.code)]))
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(424, f"Gagal terhubung ke Midtrans: {getattr(e, 'reason', e)}")
+
+
+def mt_hosts():
+    prod = mt_keys()[2]
+    return ("https://app.midtrans.com" if prod else "https://app.sandbox.midtrans.com",
+            "https://api.midtrans.com" if prod else "https://api.sandbox.midtrans.com")
+
+
+def mark_paid(c, o, pay_status, pay_type):
+    if o["status"] in ("menunggu_pembayaran", "batal"):
+        try:
+            apply_status(c, o, "dibayar")
+        except ApiError:
+            c.execute("UPDATE orders SET status='dibayar', updated_at=? WHERE id=?", (now_iso(), o["id"]))
+    c.execute("UPDATE orders SET pay_status=?, pay_type=?, paid_at=CASE WHEN paid_at='' THEN ? ELSE paid_at END WHERE id=?",
+              (pay_status, pay_type, now_iso(), o["id"]))
+    o = c.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
+    if o["status"] == "dibayar" and smm_should_forward(c, o):
+        SMM_QUEUE.put(o["id"])
+
+
+def mt_apply(code, st):
+    """Terapkan status resmi dari Status API Midtrans (idempoten, tidak mundur dari lunas)."""
+    ts = str(st.get("transaction_status") or "").lower()
+    fraud = str(st.get("fraud_status") or "accept").lower()
+    with _db_lock, db() as c:
+        o = c.execute("SELECT * FROM orders WHERE code=?", (code,)).fetchone()
+        if not o or o["payment_method"] != "otomatis" or o["paid_at"]:
+            return o
+        try:
+            gross = int(float(st.get("gross_amount") or 0))
+        except ValueError:
+            gross = -1
+        if ts in ("settlement", "capture") and fraud == "accept" and gross == o["total"]:
+            mark_paid(c, o, ts, str(st.get("payment_type") or ""))
+        elif ts in ("expire", "cancel", "deny", "failure"):
+            if o["status"] == "menunggu_pembayaran":
+                apply_status(c, o, "batal")
+            c.execute("UPDATE orders SET pay_status=? WHERE id=?", (ts, o["id"]))
+        elif ts:
+            c.execute("UPDATE orders SET pay_status=?, pay_type=? WHERE id=?", (ts, str(st.get("payment_type") or ""), o["id"]))
+        return c.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
+
+
+def mt_reconcile(code):
+    st = mt_call("GET", mt_hosts()[1] + "/v2/" + urllib.parse.quote(code) + "/status")
+    if str(st.get("status_code")) == "404":
+        return None
+    return mt_apply(code, st)
+
+
+def h_pay_create(req):
+    b = req["json"]
+    code = str(b.get("code") or "").strip().upper()
+    wa = normalize_wa(str(b.get("whatsapp") or ""))
+    with _db_lock, db() as c:
+        o = c.execute("SELECT * FROM orders WHERE code=? AND whatsapp=?", (code, wa)).fetchone()
+        if not o:
+            raise ApiError(404, "Pesanan tidak ditemukan")
+        if o["payment_method"] != "otomatis":
+            raise ApiError(400, "Pesanan ini memakai pembayaran manual")
+        if o["status"] != "menunggu_pembayaran":
+            return {"paid": o["status"] in PAID, "status": o["status"]}
+        if o["pay_token"]:
+            return {"token": o["pay_token"], "redirect_url": o["pay_url"]}
+        if o["total"] <= 0:
+            mark_paid(c, o, "gratis", "promo")
+            return {"paid": True, "status": "dibayar"}
+        if not c.execute("UPDATE orders SET pay_status='membuat' WHERE id=? AND pay_token='' AND pay_status<>'membuat'", (o["id"],)).rowcount:
+            raise ApiError(409, "Pembayaran sedang disiapkan, coba lagi sebentar")
+    origin = ("https://" + req["host"]) if req["host"] else ""
+    payload = {"transaction_details": {"order_id": o["code"], "gross_amount": o["total"]},
+               "item_details": [{"id": str(o["product_id"]), "price": o["total"], "quantity": 1, "name": o["product_name"][:50]}],
+               "customer_details": {"first_name": o["buyer_name"][:50], "phone": "+" + o["whatsapp"]},
+               "expiry": {"unit": "hour", "duration": 24}}
+    if origin:
+        payload["callbacks"] = {"finish": origin + "/lacak?code=" + o["code"]}
+    try:
+        res = mt_call("POST", mt_hosts()[0] + "/snap/v1/transactions", payload)
+        if not res.get("token"):
+            raise ApiError(424, "Midtrans: " + "; ".join(res.get("error_messages") or ["token tidak diterima"]))
+    except ApiError:
+        with _db_lock, db() as c:
+            c.execute("UPDATE orders SET pay_status='' WHERE id=?", (o["id"],))
+        raise
+    with _db_lock, db() as c:
+        c.execute("UPDATE orders SET pay_token=?, pay_url=?, pay_status='pending' WHERE id=?", (res["token"], res.get("redirect_url", ""), o["id"]))
+    return {"token": res["token"], "redirect_url": res.get("redirect_url", "")}
+
+
+def h_pay_notify(req):
+    n = req["json"]
+    sk = mt_keys()[0]
+    raw = str(n.get("order_id", "")) + str(n.get("status_code", "")) + str(n.get("gross_amount", "")) + sk
+    if not sk or not hmac.compare_digest(str(n.get("signature_key", "")), hashlib.sha512(raw.encode()).hexdigest()):
+        raise ApiError(403, "Signature tidak valid")
+    mt_reconcile(str(n.get("order_id")))
+    return {"ok": True}
+
+
+def h_pay_status(req):
+    b = req["json"]
+    code = str(b.get("code") or "").strip().upper()
+    wa = normalize_wa(str(b.get("whatsapp") or ""))
+    with _db_lock, db() as c:
+        o = c.execute("SELECT * FROM orders WHERE code=? AND whatsapp=?", (code, wa)).fetchone()
+    if not o:
+        raise ApiError(404, "Pesanan tidak ditemukan")
+    if o["payment_method"] == "otomatis" and o["status"] == "menunggu_pembayaran" and o["pay_token"]:
+        o = mt_reconcile(code) or o
+    return {"status": o["status"], "pay_status": o["pay_status"], "paid": o["status"] in PAID}
+
+
+def h_admin_gateway(c, req):
+    sk, ck, prod = mt_keys()
+    host = req["host"]
+    return {"enabled": gateway_on(), "keys_set": bool(sk or ck), "mode": "production" if prod else "sandbox", "server_key": mask_key(sk), "client_key": mask_key(ck),
+            "notify_url": ("https://" + host if host else "") + "/api/payment/midtrans"}
+
+
+# ================= Sinkron katalog penuh dari panel =================
+PLATFORMS = ("instagram", "tiktok", "youtube", "facebook", "twitter", "telegram", "shopee", "spotify", "threads", "whatsapp", "discord", "twitch", "linkedin")
+
+
+def detect_platform(*texts):
+    t = " ".join(str(x or "") for x in texts).lower()
+    if re.search(r"\bx\b|x\.com", t) and "twitter" not in t:
+        t += " twitter"
+    return next((p for p in PLATFORMS if p in t), "lainnya")
+
+
+def smm_sync_catalog(creds=None):
+    s = creds or with_creds()
+    data = smm_call(s, "services")
+    if not isinstance(data, list):
+        raise ApiError(424, "Data layanan panel tidak valid")
+    markup = int(s.get("smm_markup") or 0)
+    added = updated = hidden = 0
+    seen = set()
+    with _db_lock, db() as c:
+        rows = {r["smm_service_id"]: r for r in c.execute("SELECT id,smm_service_id,smm_auto FROM products WHERE smm_service_id<>''")}
+        for sv in data:
+            sid = re.sub(r"\D", "", str(sv.get("id") or ""))
+            if not sid or sid in seen:
+                continue
+            seen.add(sid)
+            try:
+                cost = int(float(sv.get("price") or 0))
+                mn, mx = max(1, int(float(sv.get("min") or 1))), max(1, int(float(sv.get("max") or 1)))
+            except ValueError:
+                continue
+            name, cat = str(sv.get("name") or f"Layanan {sid}")[:80], str(sv.get("category") or "Lainnya")[:120]
+            kind = guess_kind(cat, name)
+            komen = kind == "comment"
+            price = -(-cost * (100 + markup) // 10000) * 100
+            unit = "komentar" if komen else (kind if kind != "lainnya" else "unit")
+            plat = detect_platform(sv.get("tipe_logo"), cat, name)
+            desc = str(sv.get("note") or cat)[:240]
+            row = rows.get(sid)
+            if row and not row["smm_auto"]:
+                c.execute("UPDATE products SET smm_cost=?, price=?, category=CASE WHEN category='' THEN ? ELSE category END WHERE id=?",
+                          (cost, price, cat, row["id"]))
+                updated += 1
+            elif row:
+                c.execute("UPDATE products SET name=?, category=?, description=?, platform=?, kind=?, price=?, smm_cost=?, min_qty=?, max_qty=?,"
+                          " smm_type=?, unit=?, active=1 WHERE id=?",
+                          (name, cat, desc, plat, kind, price, cost, mn, max(mn, min(mx, 10**7)), "komen" if komen else "quantity", unit, row["id"]))
+                updated += 1
+            else:
+                c.execute("INSERT INTO products(name,platform,kind,description,price,price_per,unit,min_qty,max_qty,step,stock,active,created_at,"
+                          "smm_service_id,smm_type,smm_cost,category,smm_auto) VALUES(?,?,?,?,?,1000,?,?,?,1,?,1,?,?,?,?,?,1)",
+                          (name, plat, kind, desc, price, unit, mn, max(mn, min(mx, 10**7)), 10**6 if komen else 10**9, now_iso(), sid,
+                           "komen" if komen else "quantity", cost, cat))
+                added += 1
+        for sid, row in rows.items():
+            if row["smm_auto"] and sid not in seen:
+                hidden += c.execute("UPDATE products SET active=0 WHERE id=? AND active=1", (row["id"],)).rowcount
+        result = {"total": len(seen), "added": added, "updated": updated, "hidden": hidden, "markup": markup, "at": now_iso()}
+        set_setting(c, "smm_catalog_at", result["at"])
+        set_setting(c, "smm_catalog_result", json.dumps(result))
+    return result
+
+
+def h_smm_catalog_sync(req):
+    return smm_sync_catalog()
+
+
 NOLOCK = {
     ("POST", "/api/admin/smm/test"): h_smm_test,
     ("POST", "/api/admin/smm/services"): h_smm_services,
@@ -1337,11 +1652,17 @@ NOLOCK = {
     ("POST", "/api/admin/smm/check"): h_smm_check,
     ("POST", "/api/admin/smm/balance/refresh"): h_smm_balance_refresh,
     ("POST", "/api/order/track"): h_order_track,
+    ("POST", "/api/pay/create"): h_pay_create,
+    ("POST", "/api/pay/status"): h_pay_status,
+    ("POST", "/api/payment/midtrans"): h_pay_notify,
+    ("POST", "/api/admin/smm/catalog/sync"): h_smm_catalog_sync,
 }
-PUBLIC_NOLOCK = {"/api/order/track"}
+PUBLIC_NOLOCK = {"/api/order/track", "/api/pay/create", "/api/pay/status", "/api/payment/midtrans"}
 
 ROUTES = {
     ("GET", "/api/products"): (h_products, False),
+    ("GET", "/api/catalog"): (h_catalog, False),
+    ("GET", "/api/catalog/items"): (h_catalog_items, False),
     ("GET", "/api/settings"): (h_settings, False),
     ("GET", "/api/stats"): (h_public_stats, False),
     ("POST", "/api/order"): (h_order, False),
@@ -1368,6 +1689,7 @@ ROUTES = {
     ("GET", "/api/promos/active"): (h_public_promos, False),
     ("GET", "/api/admin/smm/config"): (h_smm_config_get, True),
     ("GET", "/api/admin/smm/balance"): (h_smm_balance, True),
+    ("GET", "/api/admin/gateway"): (h_admin_gateway, True),
     ("POST", "/api/admin/smm/config"): (h_smm_config_save, True),
     ("POST", "/api/admin/smm/import"): (h_smm_import, True),
     ("GET", "/api/qris-image"): (h_qris_image, False),
@@ -1401,7 +1723,8 @@ def handle(method, path, headers, body, ip="?"):
     cookies = dict(p.strip().split("=", 1) for p in headers.get("cookie", "").split(";") if "=" in p)
     req = {"token": cookies.get("akz_session") or None, "ip": ip, "set_cookie": None, "json": {},
            "query": {k: v[0] for k, v in parse_qs(parts.query).items()},
-           "secure": headers.get("x-forwarded-proto", "") == "https"}
+           "secure": headers.get("x-forwarded-proto", "") == "https",
+           "host": headers.get("x-forwarded-host") or headers.get("host") or ""}
     ti = TESTI_URL_RE.fullmatch(path)
     if ti:
         return h_testi_image(ti.group(1)) if method in ("GET", "HEAD") else json_response(405, {"error": "Metode tidak diizinkan"})
