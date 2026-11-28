@@ -1,0 +1,33 @@
+{
+  "summary": "Retested the 3 fixes from iteration 5 with fake keys (TESTKEY123456 / TESTSECRET9876) through the public URL and the UI. All 3 are verified as fixed. FIX 1: the default SMM_URL is now /api/json.php, and smm-test-btn shows 'Panel: APi Key atau Secret Key Salah' in smm-error. FIX 2: /test, /services, /reprice and /forward return HTTP 400 with JSON {error:'Panel: APi Key atau Secret Key Salah'} through the ingress. The UI shows that message in smm-error, smm-search-meta (import modal), the reprice toast and the order-smm-forward-<id> toast. A network failure, tested in-process with an unreachable SMM_API_URL, returns 424 with JSON 'Gagal terhubung ...: Connection refused'. FIX 3: commentsField is display:none for normal products (Followers Instagram, the TEST linked quantity product) and visible only for smm_type=komen; the qty field is readonly and synced (2 comments set qty to 2). The failed non-active (batal) order now renders order-smm-<id> with 'Gagal: ...' and no forward button. Regression: admin login, a normal order from the UI, and proof upload from the UI (shows 'Bukti transfer terkirim', proof_image saved) all pass.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "rate limits (test artifact, not new)", "issue": "test_akszyn_proof.py::test_mismatch_and_bad_image and test_expire_skips_orders_with_proof hit 429 on POST /api/order/proof (app.py line 474) when run as a suite after other tests, because the suite makes more proof attempts than the limit allows. The tests pass when run on their own right after a backend restart. Also, when tests fail early, the suite cancels its TEST orders instead of deleting them; I deleted them by id."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "admin smm-import-modal", "issues": ["The panel error in smm-search-meta is shown in muted grey meta text, not in the error colour used by smm-error. Minor: consider styling it as an error."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_akszyn_smm.py", "/app/backend/tests/ui_setup_smm6.py", "/app/test_reports/pytest/pytest_smm6.xml", "/app/test_reports/pytest/pytest_regress6.xml"],
+  "action_items": [
+    "No blocking items. Optional: style the smm-search-meta error state in red.",
+    "Optional: reduce the number of proof and order calls per IP in test_akszyn_proof.py and test_akszyn_api.py (or relax limits under a test flag) so the suites stop hitting 429."
+  ],
+  "critical_code_review_comments": [
+    "smm_call still catches HTTPError as URLError, so a non-200 response from the panel shows as 'Gagal terhubung ... <reason>' (now 424). Acceptable.",
+    "Stale TEST_Produk API products (ids 17, 18, 19, 25, 26, 27, inactive) from earlier runs of test_akszyn_api.py are still in the DB. I did not create them, so I did not delete them."
+  ],
+  "updated_files": ["/app/backend/tests/test_akszyn_smm.py (assertions tightened: exact panel message, 400/424, JSON content-type, smm_error stored)", "/app/backend/tests/ui_setup_smm6.py (new UI data setup helper)"],
+  "success_rate": {"backend": "100% SMM suite (21/21); regression proof+promo 19/21 when run together, both failures are 429 test artifacts and pass when run alone", "frontend": "100% of the requested flows"},
+  "test_credentials": "admin / admin123 (unchanged)",
+  "seed_data_creation": "Temporary data, removed by id: products 31 (TEST_UI6 Linked, svc 52532) and 32 (TEST_UI6 Komen); orders 88 and 89 (TEST_UI6) and 90 (UI regression order, proof file removed); orders 91-103 left cancelled by the regression suites (proof files removed). SMM keys reset to '' in SQLite; markup 30, auto_forward 1, auto_status 1, interval 120 unchanged. Stock of products 1, 2 and 4 confirmed intact. The orders by AKSAN (2), dragin (45) and buwol (46) were not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run 'sudo supervisorctl restart backend' before each suite (rate limits are in memory) and run with -n 0. ui_setup_smm6.py saves fake keys and creates a linked product, a komen product and 2 dibayar orders (one then set to batal) for the UI checks; it writes the ids to /tmp/smm6_ids.json. Clean up through sqlite3 in Python (the sqlite3 CLI is not installed). The admin reprice button opens a confirm dialog, so Playwright must accept it with an async handler.",
+  "rca of the issue": "All iteration 5 root causes are fixed: the URL typo is corrected; panel and network errors now use 400/424, so the ingress no longer replaces them with an HTML 502 page; '[hidden]{display:none!important}' added at index.html line 25."
+}

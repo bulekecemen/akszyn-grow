@@ -96,13 +96,15 @@ class TestSmmFlow:
         for path in ("/admin/smm/test", "/admin/smm/services", "/admin/smm/reprice"):
             r = admin.post(f"{API}{path}", json={"keyword": "tiktok"})
             print(path, r.status_code, r.text)
-            assert r.status_code in (400, 502), r.text
-            assert r.json().get("error")
+            assert r.status_code in (400, 424), r.text
+            assert r.headers.get("content-type", "").startswith("application/json")
+            assert r.json().get("error") == "Panel: APi Key atau Secret Key Salah", r.text
 
     def test_panel_error_is_auth_rejection_not_404(self, admin):
         # real panel answers 'APi Key atau Secret Key Salah' on /api/json.php; a 404 'Not Found' means wrong SMM_URL
         r = admin.post(f"{API}/admin/smm/test", json={})
         assert "Not Found" not in r.json().get("error", ""), r.json()
+        assert r.json()["error"] == "Panel: APi Key atau Secret Key Salah"
 
     def test_product_smm_fields_and_public_hiding(self, admin):
         r = admin.post(f"{API}/admin/products", json=product())
@@ -156,10 +158,13 @@ class TestSmmFlow:
                 break
         print("smm_error:", o["smm_error"])
         assert o["smm_status"] == "gagal" and o["smm_error"] and not o["smm_order_id"]
+        assert "Not Found" not in o["smm_error"]
         assert o["status"] == "dibayar"
         # manual retry -> error, no crash
         r = admin.post(f"{API}/admin/smm/forward", json={"id": oid})
-        assert r.status_code in (400, 502) and r.json()["error"]
+        assert r.status_code in (400, 424) and r.json()["error"] == "Panel: APi Key atau Secret Key Salah", r.text
+        o = [x for x in admin.get(f"{API}/admin/orders").json() if x["id"] == oid][0]
+        assert o["smm_error"] == "Panel: APi Key atau Secret Key Salah"
         # check on not-forwarded order
         r = admin.post(f"{API}/admin/smm/check", json={"id": oid})
         assert r.status_code == 400
