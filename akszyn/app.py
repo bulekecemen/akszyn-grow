@@ -1302,13 +1302,17 @@ def h_smm_balance_refresh(req):
 TRACK_STEPS = ["menunggu_pembayaran", "dibayar", "diproses", "selesai"]
 
 
-def h_order_track(req):
+def track_limit(req, n=40):
     ip = req["ip"]
     recent = [t for t in _track_attempts.get(ip, []) if time.time() - t < 600]
-    if len(recent) >= 40:
+    if len(recent) >= n:
         raise ApiError(429, "Terlalu sering mengecek, coba lagi beberapa menit lagi")
     prune(_track_attempts)
     _track_attempts[ip] = recent + [time.time()]
+
+
+def h_order_track(req):
+    track_limit(req)
     b = req["json"]
     code = str(b.get("code") or "").strip().upper()
     if not re.fullmatch(r"AKZ-\d{6}-[0-9A-F]{6}", code):
@@ -1509,6 +1513,7 @@ def mt_reconcile(code):
 
 
 def h_pay_create(req):
+    track_limit(req, 80)
     b = req["json"]
     code = str(b.get("code") or "").strip().upper()
     wa = normalize_wa(str(b.get("whatsapp") or ""))
@@ -1558,6 +1563,7 @@ def h_pay_notify(req):
 
 
 def h_pay_status(req):
+    track_limit(req, 80)
     b = req["json"]
     code = str(b.get("code") or "").strip().upper()
     wa = normalize_wa(str(b.get("whatsapp") or ""))
@@ -1583,7 +1589,7 @@ PLATFORMS = ("instagram", "tiktok", "youtube", "facebook", "twitter", "telegram"
 
 def detect_platform(*texts):
     t = " ".join(str(x or "") for x in texts).lower()
-    if re.search(r"\bx\b|x\.com", t) and "twitter" not in t:
+    if "x.com" in t or re.search(r"\bx\s*(\(twitter\)|followers|likes|retweets?|views|tweets?|komen|comments?)\b", t):
         t += " twitter"
     return next((p for p in PLATFORMS if p in t), "lainnya")
 
@@ -1617,8 +1623,8 @@ def smm_sync_catalog(creds=None):
             desc = str(sv.get("note") or cat)[:240]
             row = rows.get(sid)
             if row and not row["smm_auto"]:
-                c.execute("UPDATE products SET smm_cost=?, price=?, category=CASE WHEN category='' THEN ? ELSE category END WHERE id=?",
-                          (cost, price, cat, row["id"]))
+                c.execute("UPDATE products SET smm_cost=?, category=CASE WHEN category='' THEN ? ELSE category END WHERE id=?",
+                          (cost, cat, row["id"]))
                 updated += 1
             elif row:
                 c.execute("UPDATE products SET name=?, category=?, description=?, platform=?, kind=?, price=?, smm_cost=?, min_qty=?, max_qty=?,"

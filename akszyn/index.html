@@ -782,7 +782,8 @@ textarea.inp{resize:vertical;min-height:70px}
     }).join("");
     var cats = d.categories.filter(function (c) { return cat.platform === "semua" || c.platform === cat.platform; });
     $("#cCat").innerHTML = '<option value="">Semua kategori (' + fmt(cats.length) + ")</option>" + cats.map(function (c) {
-      return '<option value="' + esc(c.name) + '"' + (c.name === cat.category ? " selected" : "") + ">" + esc(c.name) + " · " + fmt(c.n) + "</option>";
+      var v = c.platform + "|" + c.name;
+      return '<option value="' + esc(v) + '"' + (v === cat.category ? " selected" : "") + ">" + esc(c.name) + (cat.platform === "semua" ? " (" + esc(PLAT_LABEL[c.platform] || c.platform) + ")" : "") + " · " + fmt(c.n) + "</option>";
     }).join("");
   }
   function cardHTML(p, i) {
@@ -809,8 +810,9 @@ textarea.inp{resize:vertical;min-height:70px}
   }
   function queryItems(append) {
     if (state.offline) { cat.items = state.products.filter(function (p) { return cat.platform === "semua" || p.platform === cat.platform; }); cat.total = cat.items.length; renderProducts(); return Promise.resolve(); }
-    var qs = "?limit=24&offset=" + (append ? cat.items.length : 0) + (cat.platform !== "semua" ? "&platform=" + encodeURIComponent(cat.platform) : "") +
-      (cat.category ? "&category=" + encodeURIComponent(cat.category) : "") + (cat.q ? "&q=" + encodeURIComponent(cat.q) : "");
+    var cp = cat.category ? cat.category.split("|")[0] : (cat.platform !== "semua" ? cat.platform : "");
+    var qs = "?limit=24&offset=" + (append ? cat.items.length : 0) + (cp ? "&platform=" + encodeURIComponent(cp) : "") +
+      (cat.category ? "&category=" + encodeURIComponent(cat.category.slice(cat.category.indexOf("|") + 1)) : "") + (cat.q ? "&q=" + encodeURIComponent(cat.q) : "");
     var token = (queryItems.t = (queryItems.t || 0) + 1);
     $("#cMore").disabled = true;
     return api("/api/catalog/items" + qs).then(function (d) {
@@ -1033,12 +1035,14 @@ textarea.inp{resize:vertical;min-height:70px}
     lastFocus = document.activeElement;
     $("#mBody").innerHTML = formHTML; $("#mTitle").textContent = "Buat Pesanan"; state.promo = null;
     var p0 = state.byId[pid];
-    var same = p0 && p0.smm_auto ? Object.keys(state.byId).map(function (k) { return state.byId[k]; }).filter(function (x) { return x.smm_auto && x.category === p0.category; }) : null;
+    var same = p0 && p0.smm_auto ? Object.keys(state.byId).map(function (k) { return state.byId[k]; }).filter(function (x) { return x.smm_auto && x.category === p0.category && x.platform === p0.platform; }) : null;
     fillProductSelect(same); renderPayOpts(); bindForm();
     if (pid) $("#fProduct").value = pid;
     syncProduct(false);
-    if (p0 && p0.smm_auto && !state.offline) api("/api/catalog/items?limit=200&category=" + encodeURIComponent(p0.category || "Lainnya")).then(function (d) {
-      remember(d.items); var sel = $("#fProduct"); if (!sel) return; var cur = sel.value; fillProductSelect(d.items); sel.value = cur;
+    if (p0 && p0.smm_auto && !state.offline) api("/api/catalog/items?limit=200&platform=" + encodeURIComponent(p0.platform) + "&category=" + encodeURIComponent(p0.category || "Lainnya")).then(function (d) {
+      remember(d.items); var sel = $("#fProduct"); if (!sel) return; var cur = Number(sel.value), list = d.items;
+      if (!list.some(function (x) { return x.id === cur; }) && state.byId[cur]) list = [state.byId[cur]].concat(list);
+      fillProductSelect(list); sel.value = cur;
     }).catch(function () {});
     if (state.bannerCode && !state.offline) { $("#fPromo").value = state.bannerCode; checkPromo(true); }
     modal.classList.add("open"); document.body.style.overflow = "hidden";
