@@ -1,0 +1,39 @@
+{
+  "summary": "Tested the full panel catalog, the manual payment fallback (Midtrans gateway off) and the admin gateway/catalog panels through the public URL, both API and UI. Backend: the new suite test_akszyn_catalog_gateway.py passed 20/20. The pay rate limit was checked by hand: pay/status returned 429 after 80 calls in 10 minutes. UI: all requested flows work. Catalog: 16 platform chips (Semua 4.004). Category option values are 'platform|name', and under Semua the label includes the platform. The catalog-meta text is correct. Load more appended 24 to give 48, and on TikTok - Views (181 items) it hid at the end. Search 'tiktok followers' returns 119. A nonsense query shows catalog-empty. Order modal: the clicked panel product (id 62, the last card in a 181-item category) stays selected, with all 181 same-category options, qty min 100 / max 10M, and the comments textarea hidden. A comment product (3845) shows the comments textarea; qty becomes read-only and follows the line count (12 komentar). The manual product id 1 order with QRIS worked: proof upload showed proof-success and unlocked the WA button. /lacak shows that order with the 'bukti diterima' hint. Admin: Pengaturan shows the 'Belum aktif' badge, gateway-info about the invalid keys, a notify URL ending in /api/payment/midtrans, auto-sync on, 6 hours, and the catalog stats. Produk shows 6 rows by default; searching 'tiktok followers' gives 100 rows including panel products, and clearing the search gives 6 again. The dashboard chart and the critical balance banner render. No JS page errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/pay/status, /api/pay/create, /api/order/track", "issue": "All three share one counter per IP (_track_attempts). The auto-pay modal polls /api/pay/status every 5s (index.html:1137), so after about 3.3 minutes the same buyer gets 429 on /lacak (limit 40). After about 6.7 minutes the modal's own polling gets 429 and stops showing status updates, which hurts slow VA payments. Suggestion: give pay/status its own counter, or slow the polling down (back off)."},
+      {"endpoint": "smm_sync_catalog / detect_platform", "issue": "The check `'x.com' in t` also matches text like 'netflix.com' or 'box.com', which would be filed as twitter. Use a word-boundary regex instead. Panel descriptions (note) are stored with raw HTML: 620 active panel products contain '<br />'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Navbar scroll-spy (index.html:1301-1302)", "issue": "When the page is above #layanan, cur='' and the 'Kirim Bukti' link (href='#') matches '#'+cur, so it is highlighted as the active menu item. Fix: skip links whose href is '#', or only toggle when cur is set.", "selector": "[data-testid='nav-link-proof']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Catalog cards", "issues": ["Panel product descriptions show literal '<br />' text (e.g. 'Service Description<br /> <br /> - Quality...'). Strip or convert the HTML in the note during sync or when rendering."]},
+      {"screen": "Catalog mobile 390px", "issues": ["The 16 platform chips wrap into 8 rows (~400px) before the search box. Consider one horizontally scrollable chip row on mobile. There is no horizontal overflow (scrollWidth 390)."]},
+      {"screen": "Admin Produk search", "issues": ["Results are silently capped at 100 with no 'showing first 100' hint."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_akszyn_catalog_gateway.py", "/app/test_reports/pytest/pytest_iter8.xml"],
+  "action_items": [
+    "Use a separate rate-limit counter for /api/pay/status (or slow the 5s poll down) so auto-pay buyers do not get 429 on the modal or on /lacak",
+    "Clean HTML (<br />) out of panel service descriptions (sync or cardHTML)",
+    "Fix the navbar scroll-spy highlighting 'Kirim Bukti' (href='#') near the top of the page",
+    "Make the 'x.com' twitter detection stricter (word boundary)"
+  ],
+  "critical_code_review_comments": [
+    "app.py is 1830 lines and index.html/admin.html are about 1300 lines each; consider splitting them into modules",
+    "The h_catalog_items / h_admin_products LIKE patterns do not escape % and _ in the user's query (harmless, but it gives unexpected matches)",
+    "The openModal panel fetch uses limit=200. Categories larger than 200 only show the first 200 options (plus the clicked product, which is prepended). This is acceptable; the largest category is currently 189."
+  ],
+  "updated_files": ["/app/backend/tests/test_akszyn_catalog_gateway.py"],
+  "success_rate": {"backend": "100% (20/20 + rate limit manual check)", "frontend": "100% of requested flows; 1 low UI bug + design notes"},
+  "seed_data_creation": "Created 2 TEST_ orders on manual product 1: one in pytest and one via the UI (AKZ-261128-C73B15, with a proof image). Both were set to batal, which restored the stock to 999000. They were then deleted by id, and the proof file uploads/bukti/116-*.png was removed. The SMM keys were not touched, the catalog was not synced, and no panel order was created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run test_akszyn_catalog_gateway.py with -n 0. It is safe: it uses only manual product 1, sets its orders to batal and deletes them by id. Do not run test_akszyn_smm.py, click 'Sinkron sekarang' or change the SMM keys (they are the real owner keys). The pay/track rate-limit counter for the tester IP was exhausted at about 10:20 UTC on 28 Nov and resets 10 minutes later; the backend was not restarted. The Midtrans gateway is disabled because the stored keys are invalid, so the store falls back to manual payment (QRIS/DANA)."
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Akszyn Store backend - hanya modul standar Python (http.server + sqlite3)."""
 import base64
+import html as htmllib
 import urllib.parse
 import csv
 import hashlib
@@ -37,6 +38,8 @@ _promo_attempts = {}
 _review_attempts = {}
 _proof_attempts = {}
 _track_attempts = {}
+_pay_attempts = {}
+_pay_status_attempts = {}
 UNPAID_TTL = 60 * 60 * 24
 
 DEFAULT_PRODUCTS = [
@@ -1302,13 +1305,14 @@ def h_smm_balance_refresh(req):
 TRACK_STEPS = ["menunggu_pembayaran", "dibayar", "diproses", "selesai"]
 
 
-def track_limit(req, n=40):
+def track_limit(req, n=40, bucket=None):
+    bucket = _track_attempts if bucket is None else bucket
     ip = req["ip"]
-    recent = [t for t in _track_attempts.get(ip, []) if time.time() - t < 600]
+    recent = [t for t in bucket.get(ip, []) if time.time() - t < 600]
     if len(recent) >= n:
         raise ApiError(429, "Terlalu sering mengecek, coba lagi beberapa menit lagi")
-    prune(_track_attempts)
-    _track_attempts[ip] = recent + [time.time()]
+    prune(bucket)
+    bucket[ip] = recent + [time.time()]
 
 
 def h_order_track(req):
@@ -1513,7 +1517,7 @@ def mt_reconcile(code):
 
 
 def h_pay_create(req):
-    track_limit(req, 80)
+    track_limit(req, 40, _pay_attempts)
     b = req["json"]
     code = str(b.get("code") or "").strip().upper()
     wa = normalize_wa(str(b.get("whatsapp") or ""))
@@ -1563,7 +1567,7 @@ def h_pay_notify(req):
 
 
 def h_pay_status(req):
-    track_limit(req, 80)
+    track_limit(req, 150, _pay_status_attempts)
     b = req["json"]
     code = str(b.get("code") or "").strip().upper()
     wa = normalize_wa(str(b.get("whatsapp") or ""))
@@ -1589,7 +1593,7 @@ PLATFORMS = ("instagram", "tiktok", "youtube", "facebook", "twitter", "telegram"
 
 def detect_platform(*texts):
     t = " ".join(str(x or "") for x in texts).lower()
-    if "x.com" in t or re.search(r"\bx\s*(\(twitter\)|followers|likes|retweets?|views|tweets?|komen|comments?)\b", t):
+    if re.search(r"(?<![a-z0-9])x\.com", t) or re.search(r"\bx\s*(\(twitter\)|followers|likes|retweets?|views|tweets?|komen|comments?)\b", t):
         t += " twitter"
     return next((p for p in PLATFORMS if p in t), "lainnya")
 
@@ -1620,7 +1624,8 @@ def smm_sync_catalog(creds=None):
             price = -(-cost * (100 + markup) // 10000) * 100
             unit = "komentar" if komen else (kind if kind != "lainnya" else "unit")
             plat = detect_platform(sv.get("tipe_logo"), cat, name)
-            desc = str(sv.get("note") or cat)[:240]
+            desc = htmllib.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?i)<br\s*/?>", "\n", str(sv.get("note") or ""))))
+            desc = re.sub(r"\n\s*\n+", "\n", desc).strip()[:240] or cat
             row = rows.get(sid)
             if row and not row["smm_auto"]:
                 c.execute("UPDATE products SET smm_cost=?, category=CASE WHEN category='' THEN ? ELSE category END WHERE id=?",

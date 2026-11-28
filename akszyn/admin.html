@@ -726,7 +726,8 @@ tr.fresh{animation:fresh 2.4s ease}
   });
 
   /* ---------- Produk ---------- */
-  function loadProducts() { var q = ($("#pSearch").value || "").trim(); return api("/api/admin/products" + (q ? "?q=" + encodeURIComponent(q) : "")).then(function (d) { state.products = d; renderProducts(); if (state.orders.length) renderOrders(); }).catch(function () {}); }
+  function loadProducts() { var q = ($("#pSearch").value || "").trim(); return api("/api/admin/products" + (q ? "?q=" + encodeURIComponent(q) : "")).then(function (d) { state.products = d; renderProducts(); if (state.orders.length) renderOrders();
+      $("#pScope").textContent = q ? "Hasil pencarian \u201c" + q + "\u201d: " + d.length + (d.length >= 100 ? " produk pertama (persempit kata kunci)" : " produk") : "Produk manual & hasil impor. Cari untuk menampilkan layanan katalog otomatis."; }).catch(function () {}); }
   function renderProducts() {
     $("#pBody").innerHTML = state.products.length ? state.products.map(function (p) {
       return '<tr class="' + (p.active ? "" : "off") + '" data-testid="product-row-' + p.id + '"><td><b>' + esc(p.name) + "</b><small>per " + fmt(p.price_per) + " " + esc(p.unit) + " · min " + fmt(p.min_qty) + "</small>" +

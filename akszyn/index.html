@@ -121,6 +121,7 @@ section{padding:84px 0}
 
 /* filter */
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:26px}
+@media (max-width:640px){.filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding:0 20px 4px;scroll-snap-type:x proximity}.filters::-webkit-scrollbar{display:none}.filters .filter{flex:none;scroll-snap-align:start}}
 .filter{padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--muted);font-weight:600;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:color .25s,background-color .25s,border-color .25s,transform .25s var(--ease)}
 .filter:hover{color:var(--text);transform:translateY(-1px)}
 .filter.on{background:rgba(124,92,252,.18);border-color:rgba(124,92,252,.5);color:var(--text)}
@@ -1134,7 +1135,7 @@ textarea.inp{resize:vertical;min-height:70px}
     var btn = $("#payNowBtn"), err = $("#apErr"); btn.disabled = true; err.textContent = "";
     api("/api/pay/create", {method:"POST", body:JSON.stringify({code:o.code, whatsapp:state.lastWa})}).then(function (d) {
       if (d.paid) { autoPaid(o); return; }
-      clearInterval(showAutoPay.t); showAutoPay.t = setInterval(function () { if (!modal.classList.contains("open")) { clearInterval(showAutoPay.t); return; } checkAutoPay(o); }, 5000);
+      clearInterval(showAutoPay.t); showAutoPay.t = setInterval(function () { if (!modal.classList.contains("open") || document.hidden) { if (!modal.classList.contains("open")) clearInterval(showAutoPay.t); return; } checkAutoPay(o); }, 10000);
       return loadSnap().then(function (snap) {
         snap.pay(d.token, {
           onSuccess: function () { checkAutoPay(o); }, onPending: function () { checkAutoPay(o); },
@@ -1293,7 +1294,7 @@ textarea.inp{resize:vertical;min-height:70px}
 
   // scroll: progress bar, navbar, menu aktif
   var sections = ["layanan","cara","testimoni","faq"].map(function (id) { return document.getElementById(id); });
-  var links = $$("#navLinks a[href^='#']"), ticking = false;
+  var links = $$("#navLinks a[href^='#']:not([href='#'])"), ticking = false;
   function onScroll() {
     var y = window.scrollY, h = document.documentElement.scrollHeight - innerHeight;
     $("#progress").style.transform = "scaleX(" + (h > 0 ? y / h : 0) + ")";
