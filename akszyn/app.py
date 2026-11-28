@@ -1588,14 +1588,25 @@ def h_admin_gateway(c, req):
 
 
 # ================= Sinkron katalog penuh dari panel =================
-PLATFORMS = ("instagram", "tiktok", "youtube", "facebook", "twitter", "telegram", "shopee", "spotify", "threads", "whatsapp", "discord", "twitch", "linkedin")
+PLATFORMS = ("instagram", "tiktok", "youtube", "facebook", "twitter", "telegram", "shopee", "spotify", "threads", "whatsapp", "discord",
+             "twitch", "linkedin", "soundcloud", "pinterest", "reddit", "kick")
 
 
-def detect_platform(*texts):
-    t = " ".join(str(x or "") for x in texts).lower()
-    if re.search(r"(?<![a-z0-9])x\.com", t) or re.search(r"\bx\s*(\(twitter\)|followers|likes|retweets?|views|tweets?|komen|comments?)\b", t):
-        t += " twitter"
-    return next((p for p in PLATFORMS if p in t), "lainnya")
+def first_platform(text):
+    t = str(text or "").lower()
+    hits = [(t.find(p), p) for p in PLATFORMS if re.search(r"(?<![a-z])" + p + r"(?![a-z])", t)]
+    hits = [(m.start(), p) for _, p in hits for m in [re.search(r"(?<![a-z])" + p + r"(?![a-z])", t)]]
+    m = re.search(r"(?<![a-z0-9])x\.com|(?<![a-z0-9])x\s*(\(twitter\)|followers|likes|retweets?|views|tweets?|komen|comments?)\b", t)
+    if m:
+        hits.append((m.start(), "twitter"))
+    return min(hits)[1] if hits else None
+
+
+def detect_platform(logo, category="", name=""):
+    cp, np = first_platform(category), first_platform(name)
+    if not cp and re.search(r"traffic|website", str(category or "").lower()):
+        return "website"
+    return np or cp or first_platform(logo) or "lainnya"
 
 
 def smm_sync_catalog(creds=None):
