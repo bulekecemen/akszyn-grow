@@ -199,6 +199,13 @@ section{padding:84px 0}
 .sl-dots{display:flex;justify-content:center;gap:6px;margin-top:16px}
 .sl-dots button{width:8px;height:8px;border-radius:999px;border:0;padding:0;background:rgba(255,255,255,.2);cursor:pointer;transition:width .3s var(--ease),background-color .3s}
 .sl-dots button.on{width:24px;background:var(--cyan)}
+.proof{margin:0 0 14px}
+.proof .rv-drop{margin-bottom:10px}
+.proof-ok{display:flex;gap:14px;align-items:center;padding:12px;border-radius:14px;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.4);animation:pop .5s var(--ease)}
+.proof-ok img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}
+.proof-ok b{display:block;color:var(--green)}.proof-ok span{color:var(--muted);font-size:13px}
+.wa-confirm{width:100%;background:#25D366;color:#fff;box-shadow:0 10px 30px -8px rgba(37,211,102,.6)}
+.wa-confirm.locked{opacity:.4;pointer-events:none;filter:grayscale(.6);box-shadow:none}
 .rate{display:flex;gap:4px}
 .rate button{width:40px;height:40px;border:0;background:transparent;padding:4px;cursor:pointer;color:rgba(255,255,255,.18);transition:color .2s,transform .2s var(--ease)}
 .rate button:hover{transform:scale(1.15)}
@@ -449,6 +456,7 @@ textarea.inp{resize:vertical;min-height:70px}
       <li><a href="#cara" data-testid="nav-link-cara">Cara Pesan</a></li>
       <li><a href="#testimoni" data-testid="nav-link-testimoni">Testimoni</a></li>
       <li><a href="#faq" data-testid="nav-link-faq">FAQ</a></li>
+      <li><a href="#" class="js-proof-open" data-testid="nav-link-proof">Kirim Bukti</a></li>
       <li class="m-cta"><a href="#layanan" data-testid="nav-mobile-order">Pesan Sekarang</a></li>
     </ul>
     <a href="#layanan" class="btn btn-primary btn-sm nav-cta" data-testid="nav-order-btn"><svg class="ico"><use href="#i-cart"/></svg>Pesan Sekarang</a>
@@ -582,6 +590,7 @@ textarea.inp{resize:vertical;min-height:70px}
         <h4>Kontak</h4>
         <ul>
           <li><svg class="ico" style="width:17px;height:17px"><use href="#i-wa"/></svg><a href="#" class="js-wa" id="footWa" data-testid="footer-wa">+62 812-3456-7890</a></li>
+          <li><svg class="ico" style="width:17px;height:17px"><use href="#i-send"/></svg><a href="#" class="js-proof-open" data-testid="footer-proof-link">Kirim bukti transfer</a></li>
           <li><svg class="ico" style="width:17px;height:17px"><use href="#i-mail"/></svg><a href="mailto:halo@akszynstore.id">halo@akszynstore.id</a></li>
           <li><svg class="ico" style="width:17px;height:17px"><use href="#i-clock"/></svg>Setiap hari, 08.00–23.00 WIB</li>
         </ul>
@@ -634,6 +643,15 @@ textarea.inp{resize:vertical;min-height:70px}
         <button class="btn btn-primary" style="width:100%" type="submit" id="submitBtn" data-testid="order-submit-btn"><svg class="ico"><use href="#i-cart"/></svg>Kirim Pesanan</button>
       </form>
     </div>
+  </div>
+</div>
+
+<!-- MODAL BUKTI TRANSFER -->
+<div class="modal" id="proofModal" role="dialog" aria-modal="true" aria-labelledby="pfTitle" data-testid="proof-modal">
+  <div class="modal-bg" data-close-proof></div>
+  <div class="modal-box">
+    <div class="m-head"><h3 id="pfTitle">Kirim Bukti Transfer</h3><button class="x" data-close-proof aria-label="Tutup" data-testid="proof-modal-close"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="m-body" id="pfBody"></div>
   </div>
 </div>
 
@@ -980,7 +998,7 @@ textarea.inp{resize:vertical;min-height:70px}
     var promoCode = $("#fPromo").value.trim().toUpperCase();
     if (promoCode && !state.promo) { errBox.textContent = "Klik Pakai untuk memeriksa kode promo, atau kosongkan kolomnya"; $("#fPromo").focus(); return; }
     if (state.promo) body.promo_code = state.promo.code;
-    var btn = $("#submitBtn"); btn.disabled = true; btn.lastChild.textContent = "Mengirim...";
+    var btn = $("#submitBtn"); btn.disabled = true; btn.lastChild.textContent = "Mengirim..."; state.lastWa = body.whatsapp;
     api("/api/order", {method:"POST",body:JSON.stringify(body)})
       .then(function (d) { showPayment(d, false); loadStats(); })
       .catch(function (ex) {
@@ -1009,7 +1027,7 @@ textarea.inp{resize:vertical;min-height:70px}
   }
   function showPayment(o, local) {
     var pm = o.payment, isQris = pm.id === "qris";
-    var msg = "Halo Akszyn Store, saya sudah membuat pesanan.\nNo. transaksi: " + o.code + "\nLayanan: " + o.product_name + " (" + fmt(o.qty) + " " + o.unit + ")" + (o.discount ? "\nKode promo: " + o.promo_code + " (hemat " + rupiah(o.discount) + ")" : "") + "\nTotal: " + rupiah(o.total) + "\nMetode: " + pm.name + "\nBerikut bukti pembayarannya.";
+    var msg = "Halo Akszyn Store, saya sudah membuat pesanan.\nNo. transaksi: " + o.code + "\nLayanan: " + o.product_name + " (" + fmt(o.qty) + " " + o.unit + ")" + (o.discount ? "\nKode promo: " + o.promo_code + " (hemat " + rupiah(o.discount) + ")" : "") + "\nTotal: " + rupiah(o.total) + "\nMetode: " + pm.name + (local ? "\nBerikut bukti transfernya (saya lampirkan di chat ini)." : "\nBukti transfer sudah saya unggah di website.");
     $("#mTitle").textContent = "Instruksi Pembayaran";
     $("#mBody").innerHTML =
       '<div class="center" data-testid="order-success"><div class="success-ico"><svg class="ico" style="width:32px;height:32px"><use href="#i-check"/></svg></div><h3 style="font-size:20px">Pesanan berhasil dibuat</h3><p style="color:var(--muted);margin:6px 0 0;font-size:14px">Status: <b style="color:var(--amber)">Menunggu pembayaran</b></p></div>' +
@@ -1026,10 +1044,60 @@ textarea.inp{resize:vertical;min-height:70px}
       (isQris ? '<div class="qris">' + (state.settings.qris_image
         ? '<img src="' + esc(state.settings.qris_image) + '" alt="Kode QRIS Akszyn Store" data-testid="qris-image"><div><b>Scan QRIS Akszyn Store</b><p class="hint" style="margin:6px 0 0">Buka aplikasi e-wallet / m-banking, scan kode ini, lalu masukkan nominal ' + rupiah(o.total) + '. Ketuk gambar untuk memperbesar.</p></div>'
         : qrisSvg(o.code) + '<div><b>Scan QRIS Akszyn Store</b><p class="hint" style="margin:6px 0 0">Gambar QR ini contoh. Pemilik toko menggantinya dengan QRIS statis resmi.</p></div>') + "</div>" : "") +
-      '<ol class="steps-pay"><li>Bayar tepat <b style="color:var(--text)">' + rupiah(o.total) + "</b> ke " + esc(pm.name) + (isQris ? " dengan scan kode QR" : " " + esc(pm.account)) + ".</li><li>Simpan bukti pembayaran (screenshot).</li><li>Klik tombol di bawah untuk konfirmasi ke CS dengan menyertakan nomor transaksi.</li></ol>" +
-      '<a class="btn btn-primary" style="width:100%;background:#25D366;color:#fff;box-shadow:0 10px 30px -8px rgba(37,211,102,.6)" target="_blank" rel="noopener" href="' + esc(waLink(msg)) + '" data-testid="order-confirm-wa-btn"><svg class="ico"><use href="#i-wa"/></svg>Konfirmasi via WhatsApp</a>' +
-      '<button class="btn btn-ghost" style="width:100%;margin-top:10px" data-close data-testid="order-done-btn">Selesai</button>';
+      '<ol class="steps-pay"><li>Bayar tepat <b style="color:var(--text)">' + rupiah(o.total) + "</b> ke " + esc(pm.name) + (isQris ? " dengan scan kode QR" : " " + esc(pm.account)) + ".</li><li><b style=\"color:var(--text)\">Wajib:</b> unggah foto / screenshot bukti transfer di bawah.</li><li>Konfirmasi ke CS via WhatsApp agar pesanan segera diproses.</li></ol>" +
+      (local ? '<p class="note-local">Mode offline: bukti transfer dikirim langsung lewat chat WhatsApp.</p>' : proofBoxHTML("order")) +
+      '<a class="btn btn-primary wa-confirm' + (local ? "" : " locked") + '" id="waConfirm" target="_blank" rel="noopener" href="' + esc(waLink(msg)) + '" aria-disabled="' + (!local) + '" data-testid="order-confirm-wa-btn"><svg class="ico"><use href="#i-wa"/></svg>Konfirmasi via WhatsApp</a>' +
+      (local ? "" : '<p class="hint center" id="waHint" style="margin:8px 0 0" data-testid="order-wa-locked-hint">Tombol aktif setelah bukti transfer terkirim.</p>') +
+      '<button class="btn btn-ghost" style="width:100%;margin-top:10px" data-close data-testid="order-done-btn">' + (local ? "Selesai" : "Tutup (unggah bukti nanti)") + "</button>";
+    if (!local) bindProof($("#mBody"), function () { return {code:o.code, whatsapp:state.lastWa}; }, function () {
+      var w = $("#waConfirm"); w.classList.remove("locked"); w.setAttribute("aria-disabled", "false"); $("#waHint").textContent = "Bukti diterima. Konfirmasi ke CS agar diproses lebih cepat.";
+      $('[data-testid="order-done-btn"]').textContent = "Selesai";
+    });
   }
+
+  /* ---------- Bukti transfer ---------- */
+  function proofBoxHTML(p) {
+    return '<div class="proof" data-testid="' + p + '-proof-box"><label class="rv-drop js-pdrop" data-testid="' + p + '-proof-dropzone"><span class="js-pprev"><svg class="ico"><use href="#i-plus"/></svg>Pilih foto / screenshot bukti transfer</span>' +
+      '<input type="file" accept="image/png,image/jpeg,image/webp" hidden class="js-pfile" data-testid="' + p + '-proof-input"></label>' +
+      '<p class="form-err js-perr" role="alert" data-testid="' + p + '-proof-error"></p>' +
+      '<button type="button" class="btn btn-primary js-psend" style="width:100%" disabled data-testid="' + p + '-proof-submit-btn"><svg class="ico"><use href="#i-send"/></svg>Kirim Bukti Transfer</button></div>';
+  }
+  function bindProof(root, getIds, onDone) {
+    var img = "", file = $(".js-pfile", root), send = $(".js-psend", root), err = $(".js-perr", root);
+    file.addEventListener("change", function () {
+      var f = file.files[0]; err.textContent = ""; if (!f) return;
+      if (!/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 2 * 1024 * 1024) { err.textContent = "Bukti harus gambar PNG/JPG/WEBP maks 2 MB"; file.value = ""; return; }
+      var rd = new FileReader(); rd.onload = function () { img = rd.result; $(".js-pprev", root).innerHTML = '<img src="' + rd.result + '" alt="Pratinjau bukti transfer" data-testid="proof-preview">'; send.disabled = false; }; rd.readAsDataURL(f);
+    });
+    send.addEventListener("click", function () {
+      var ids = getIds(); err.textContent = "";
+      if (!ids) return;
+      if (!img) { err.textContent = "Pilih gambar bukti transfer dulu"; return; }
+      send.disabled = true; send.lastChild.textContent = "Mengunggah...";
+      api("/api/order/proof", {method:"POST", body:JSON.stringify({code:ids.code, whatsapp:ids.whatsapp, image:img})}).then(function () {
+        $(".proof", root).innerHTML = '<div class="proof-ok" data-testid="proof-success"><img src="' + img + '" alt="Bukti transfer"><div><b>Bukti transfer terkirim</b><span>Admin Akszyn Store akan memeriksa dan memproses pesananmu.</span></div></div>';
+        onDone();
+      }).catch(function (ex) { err.textContent = ex.message || "Gagal mengunggah bukti"; send.disabled = false; send.lastChild.textContent = "Kirim Bukti Transfer"; });
+    });
+  }
+  var pfModal = $("#proofModal");
+  function openProofModal() {
+    setNav(false);
+    $("#pfBody").innerHTML = '<p class="hint" style="margin:0 0 16px">Sudah transfer tapi belum mengunggah bukti? Isi nomor transaksi & WhatsApp yang dipakai saat memesan.</p>' +
+      '<div class="row2"><div class="field"><label for="pfCode">Nomor transaksi</label><input class="inp" id="pfCode" maxlength="24" placeholder="AKZ-..." style="text-transform:uppercase" data-testid="proof-code-input"></div>' +
+      '<div class="field"><label for="pfWa">Nomor WhatsApp pesanan</label><input class="inp" id="pfWa" type="tel" maxlength="20" placeholder="081234567890" data-testid="proof-wa-input"></div></div>' + proofBoxHTML("standalone");
+    bindProof($("#pfBody"), function () {
+      var code = $("#pfCode").value.trim().toUpperCase(), wa = $("#pfWa").value.trim();
+      if (!/^AKZ-/.test(code) || !wa) { $(".js-perr", $("#pfBody")).textContent = "Isi nomor transaksi (AKZ-...) dan nomor WhatsApp"; return null; }
+      return {code:code, whatsapp:wa};
+    }, function () {
+      $("#pfBody").insertAdjacentHTML("beforeend", '<a class="btn btn-primary wa-confirm" style="margin-top:14px" target="_blank" rel="noopener" href="' + esc(waLink("Halo Akszyn Store, saya sudah mengunggah bukti transfer untuk pesanan " + $("#pfCode").value.trim().toUpperCase() + ".")) + '" data-testid="proof-wa-btn"><svg class="ico"><use href="#i-wa"/></svg>Kabari CS via WhatsApp</a>');
+    });
+    pfModal.classList.add("open"); document.body.style.overflow = "hidden"; setTimeout(function () { $("#pfCode").focus(); }, 250);
+  }
+  function closeProofModal() { pfModal.classList.remove("open"); document.body.style.overflow = ""; }
+  $$(".js-proof-open").forEach(function (b) { b.addEventListener("click", function (e) { e.preventDefault(); openProofModal(); }); });
+  document.addEventListener("click", function (e) { if (e.target.closest("[data-close-proof]")) closeProofModal(); });
 
   /* ---------- Animasi & interaksi ---------- */
   var io = "IntersectionObserver" in window ? new IntersectionObserver(function (es) {
@@ -1076,6 +1144,7 @@ textarea.inp{resize:vertical;min-height:70px}
     if (e.key !== "Escape") return;
     if ($("#lightbox").classList.contains("open")) $("#lightbox").classList.remove("open");
     else if (rvModal.classList.contains("open")) closeReview();
+    else if (pfModal.classList.contains("open")) closeProofModal();
     else if (modal.classList.contains("open")) closeModal();
   });
 

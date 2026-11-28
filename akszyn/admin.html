@@ -222,6 +222,17 @@ tr.fresh{animation:fresh 2.4s ease}
 .warn{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:20px;border-radius:16px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:#fde68a;font-size:14px;animation:up .4s var(--ease)}
 .warn .ico{color:var(--amber);flex:none}.warn div{flex:1}
 @media (max-width:480px){.warn{flex-wrap:wrap}}
+.proof-btn{display:flex;align-items:center;gap:6px;margin-top:6px;padding:3px 8px 3px 3px;border-radius:9px;border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.1);color:var(--green);font-size:11.5px;font-weight:700;cursor:zoom-in;transition:background-color .2s}
+.proof-btn:hover{background:rgba(52,211,153,.2)}
+.proof-btn img{width:26px;height:26px;border-radius:6px;object-fit:cover}
+.no-proof{color:var(--amber)!important}
+.pop-proof{border-color:rgba(34,211,238,.5)}.pop-proof .pi{background:rgba(34,211,238,.15);color:var(--cyan)}
+.lb{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:rgba(5,7,16,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
+.lb.open{opacity:1;visibility:visible;transition:opacity .25s}
+.lb-box{width:min(560px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:18px;border-radius:20px;background:#141831;border:1px solid var(--line);transform:scale(.96);transition:transform .3s var(--ease)}
+.lb.open .lb-box{transform:none}
+.lb-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.lb-box img{width:100%;max-height:65vh;object-fit:contain;border-radius:12px;background:#0b0d1a}
 .code-chip{font-family:var(--head);font-weight:700;letter-spacing:.06em;padding:4px 10px;border-radius:8px;background:rgba(124,92,252,.16);border:1px dashed rgba(124,92,252,.5);display:inline-block}
 .promos{min-width:900px}
 @media (max-width:1023px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.dash{grid-template-columns:1fr}}
@@ -539,6 +550,10 @@ tr.fresh{animation:fresh 2.4s ease}
   </form>
 </div>
 
+<div class="lb" id="proofLb" role="dialog" aria-modal="true" aria-label="Bukti transfer" data-testid="proof-lightbox">
+  <div class="lb-box"><div class="lb-head"><b id="plbTitle">Bukti transfer</b><button type="button" class="btn btn-ghost btn-xs" data-close-lb data-testid="proof-lightbox-close">Tutup</button></div>
+  <img id="plbImg" alt="Bukti transfer"><div class="acts" style="margin-top:12px;justify-content:flex-end"><a class="btn btn-ghost btn-xs" id="plbOpen" target="_blank" rel="noopener">Buka ukuran penuh</a><button type="button" class="btn btn-ok btn-xs" id="plbPaid" data-testid="proof-mark-paid-btn">Tandai Dibayar</button></div></div>
+</div>
 <div class="stack" id="stack" aria-live="polite"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -605,7 +620,9 @@ tr.fresh{animation:fresh 2.4s ease}
         "<td>" + esc(o.buyer_name) + '<small><a href="https://wa.me/' + esc(o.whatsapp) + '" target="_blank" rel="noopener" style="color:var(--cyan)">' + esc(o.whatsapp) + "</a></small></td>" +
         "<td>" + esc(o.product_name) + "<small>" + fmt(o.qty) + " " + esc(o.unit) + "</small></td>" +
         '<td title="' + esc(o.target) + '">' + esc(o.target) + (o.note ? '<small title="' + esc(o.note) + '">' + esc(o.note) + "</small>" : "") + "</td>" +
-        "<td><b>" + rupiah(o.total) + "</b>" + (o.discount ? '<span class="disc" title="' + esc(o.promo_code) + '">&minus;' + rupiah(o.discount) + " · " + esc(o.promo_code) + "</span>" : "") + "</td><td>" + esc(o.payment_method.toUpperCase()) + "</td>" +
+        "<td><b>" + rupiah(o.total) + "</b>" + (o.discount ? '<span class="disc" title="' + esc(o.promo_code) + '">&minus;' + rupiah(o.discount) + " · " + esc(o.promo_code) + "</span>" : "") + "</td><td>" + esc(o.payment_method.toUpperCase()) +
+          (o.proof_image ? '<button type="button" class="proof-btn js-proof" data-id="' + o.id + '" data-v="' + esc(o.proof_at) + '" title="Lihat bukti transfer" data-testid="order-proof-btn-' + o.id + '"><img src="/api/admin/proof/' + o.id + "?v=" + encodeURIComponent(o.proof_at) + '" alt="Bukti" loading="lazy"><span>Bukti</span></button>'
+            : (o.status === "menunggu_pembayaran" ? '<small class="no-proof" data-testid="order-no-proof-' + o.id + '">Belum ada bukti</small>' : "")) + "</td>" +
         '<td><select class="inp inp-sm st st-' + o.status + ' js-status" data-id="' + o.id + '" data-testid="order-status-select-' + o.id + '">' +
           STATUSES.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === o.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select></td></tr>";
     }).join("") : '<tr><td colspan="7" class="empty">Belum ada pesanan.</td></tr>';
@@ -639,6 +656,7 @@ tr.fresh{animation:fresh 2.4s ease}
   document.addEventListener("change", function (e) {
     var sel = e.target.closest(".js-status"); if (!sel) return;
     var id = Number(sel.dataset.id), prev = state.orders.filter(function (o) { return o.id === id; })[0];
+    if (sel.value === "dibayar" && !prev.proof_image && !confirm("Pembeli belum mengunggah bukti transfer. Tetap tandai sebagai Dibayar?")) { sel.value = prev.status; return; }
     sel.disabled = true;
     api("/api/admin/orders/status", {id:id,status:sel.value}).then(function (d) {
       prev.status = d.status; sel.className = "inp inp-sm st st-" + d.status + " js-status"; toast("Status diubah: " + sel.options[sel.selectedIndex].text);
@@ -964,6 +982,28 @@ tr.fresh{animation:fresh 2.4s ease}
       .catch(function (ex) { $("#contentErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
 
+  /* ---------- Bukti transfer ---------- */
+  var plbId = null;
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".js-proof");
+    if (b) {
+      var o = state.orders.filter(function (x) { return x.id === Number(b.dataset.id); })[0]; plbId = o.id;
+      var src = "/api/admin/proof/" + o.id + "?v=" + encodeURIComponent(o.proof_at);
+      $("#plbImg").src = src; $("#plbOpen").href = src;
+      $("#plbTitle").textContent = o.code + " · " + rupiah(o.total) + " · " + o.payment_method.toUpperCase();
+      $("#plbPaid").classList.toggle("hidden", o.status !== "menunggu_pembayaran");
+      $("#proofLb").classList.add("open"); return;
+    }
+    if (e.target.closest("[data-close-lb]") || e.target.id === "proofLb") $("#proofLb").classList.remove("open");
+  });
+  $("#plbPaid").addEventListener("click", function () {
+    var btn = this; busy(btn, true);
+    api("/api/admin/orders/status", {id:plbId, status:"dibayar"}).then(function () {
+      toast("Pesanan ditandai Dibayar"); $("#proofLb").classList.remove("open"); loadOrders(); loadStats(); loadChart(); loadTop();
+    }).catch(function (ex) { toast(ex.message, true); }).then(function () { busy(btn, false); });
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") $("#proofLb").classList.remove("open"); });
+
   /* ---------- Produk terlaris ---------- */
   var KIND = {followers:"Followers",likes:"Likes",views:"Views",account:"Akun",premium:"Premium"};
   function loadTop() {
@@ -1036,7 +1076,7 @@ tr.fresh{animation:fresh 2.4s ease}
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") promoModal.classList.remove("open"); });
 
   /* ---------- Notifikasi pesanan baru ---------- */
-  var lastId = null, pollT = null, unread = [], freshIds = [], audioCtx = null, baseTitle = document.title;
+  var proofSince = "", lastId = null, pollT = null, unread = [], freshIds = [], audioCtx = null, baseTitle = document.title;
   var prefs = (function () { try { return JSON.parse(localStorage.getItem("akz_notif") || "{}"); } catch (x) { return {}; } })();
   $("#optSound").checked = prefs.sound !== false; $("#optDesk").checked = !!prefs.desk && "Notification" in window && Notification.permission === "granted";
   function savePrefs() { prefs = {sound:$("#optSound").checked, desk:$("#optDesk").checked}; try { localStorage.setItem("akz_notif", JSON.stringify(prefs)); } catch (x) {} }
@@ -1052,9 +1092,10 @@ tr.fresh{animation:fresh 2.4s ease}
       o.start(t0 + n[1]); o.stop(t0 + n[1] + .5);
     });
   }
-  function popCard(o) {
-    var el = document.createElement("div"); el.className = "pop"; el.setAttribute("data-testid", "notif-popup");
-    el.innerHTML = '<span class="pi"><svg class="ico"><use href="#i-cart"/></svg></span><div><b>Pesanan baru · ' + rupiah(o.total) + "</b><span>" + esc(o.buyer_name) + " — " + esc(o.product_name) + " (" + fmt(o.qty) + " " + esc(o.unit) + ")<br>" + esc(o.code) + "</span></div>";
+  function popCard(o, proof) {
+    var el = document.createElement("div"); el.className = "pop" + (proof ? " pop-proof" : ""); el.setAttribute("data-testid", proof ? "notif-proof-popup" : "notif-popup");
+    el.innerHTML = proof ? '<span class="pi"><svg class="ico"><use href="#i-image"/></svg></span><div><b>Bukti transfer masuk · ' + rupiah(o.total) + "</b><span>" + esc(o.buyer_name) + " — " + esc(o.product_name) + "<br>" + esc(o.code) + " · klik untuk cek</span></div>"
+      : '<span class="pi"><svg class="ico"><use href="#i-cart"/></svg></span><div><b>Pesanan baru · ' + rupiah(o.total) + "</b><span>" + esc(o.buyer_name) + " — " + esc(o.product_name) + " (" + fmt(o.qty) + " " + esc(o.unit) + ")<br>" + esc(o.code) + "</span></div>";
     el.addEventListener("click", function () { showOrdersTab(); el.remove(); });
     $("#stack").prepend(el);
     setTimeout(function () { el.classList.add("out"); setTimeout(function () { el.remove(); }, 400); }, 8000);
@@ -1069,8 +1110,14 @@ tr.fresh{animation:fresh 2.4s ease}
   function showOrdersTab() { var t = $('.tab[data-tab="orders"]'); if (t) t.click(); $("#v-orders").scrollIntoView({behavior:"smooth", block:"start"}); }
   function poll() {
     if (lastId !== null) loadReviews();
-    api("/api/admin/notify?" + (lastId === null ? "init=1" : "after=" + lastId)).then(function (d) {
-      if (lastId === null) { lastId = d.latest_id; return; }
+    api("/api/admin/notify?" + (lastId === null ? "init=1" : "after=" + lastId + "&since=" + encodeURIComponent(proofSince))).then(function (d) {
+      if (lastId === null) { lastId = d.latest_id; proofSince = d.server_time; return; }
+      proofSince = d.server_time;
+      if (d.proofs.length) {
+        d.proofs.slice(0, 3).forEach(function (p) { popCard(p, true); });
+        if (!d.new.length) { chime(); loadOrders(); }
+        if ($("#optDesk").checked && document.hidden && "Notification" in window && Notification.permission === "granted") new Notification("Akszyn Store — bukti transfer masuk", {body:d.proofs[0].buyer_name + " · " + d.proofs[0].code + " · " + rupiah(d.proofs[0].total), icon:"assets/favicon.png", tag:"akz-proof"});
+      }
       if (!d.new.length) return;
       lastId = d.latest_id;
       var news = d.new.slice().reverse();

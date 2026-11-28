@@ -42,7 +42,7 @@ contoh ditampilkan dan pesanan disimpan ke `localStorage` (`akszyn_orders`).
 |----------|-----------|
 | admin    | admin123  |
 
-> **PERINGATAN:** segera ganti password sebelum produksi lewat
+> **PERINGATAN:** dashboard menampilkan peringatan kuning selama password bawaan masih dipakai. Segera ganti password sebelum produksi lewat
 > **Admin → Pengaturan → Ganti password admin**. Password disimpan sebagai hash
 > PBKDF2-HMAC-SHA256 (200.000 iterasi, salt acak). Sesi memakai token acak di cookie
 > `HttpOnly; SameSite=Lax` (otomatis `Secure` di balik HTTPS), berlaku 12 jam.
@@ -75,6 +75,8 @@ contoh ditampilkan dan pesanan disimpan ke `localStorage` (`akszyn_orders`).
 | POST | `/api/admin/qris/delete` | hapus gambar QRIS |
 | POST | `/api/admin/testi-image` | `{image:"data:image/...;base64,..."}` → `{url}` gambar testimoni (maks 2 MB) |
 | GET  | `/api/testi-image/<nama>` | file gambar testimoni / galeri / ulasan |
+| POST | `/api/order/proof` | `{code, whatsapp, image}` unggah bukti transfer (wajib, PNG/JPG/WEBP maks 2 MB, hanya saat `menunggu_pembayaran`) |
+| GET  | `/api/admin/proof/<id>` | gambar bukti transfer pesanan (khusus admin) |
 | GET  | `/api/promos/active` | kode promo aktif yang ditandai tampil di banner katalog |
 | POST | `/api/review` | `{code, whatsapp, name, rating, text, image?}` ulasan pembeli (pesanan harus `selesai`, 1 ulasan per pesanan, status awal `pending`) |
 | GET  | `/api/admin/reviews` | daftar ulasan pembeli |
@@ -112,7 +114,7 @@ saat pesanan dibuat dan dikembalikan bila status diubah ke `batal`.
 
 ## Pembayaran
 
-Mode bawaan: **pembayaran manual**. Setelah pesanan dibuat, pembeli melihat nomor
+Mode bawaan: **pembayaran manual dengan bukti transfer wajib**. Pembeli mengunggah foto/screenshot bukti transfer di halaman pembayaran (atau nanti lewat menu **Kirim Bukti**); tombol konfirmasi WhatsApp baru aktif setelah bukti terkirim. Bukti disimpan privat di `data/uploads/bukti/` dan hanya bisa dilihat admin. Pesanan yang sudah punya bukti tidak ikut dibatalkan otomatis setelah 24 jam. Setelah pesanan dibuat, pembeli melihat nomor
 transaksi, total, nomor tujuan (QRIS / DANA / OVO / GoPay / Bank), instruksi, dan tombol
 konfirmasi WhatsApp berisi pesan otomatis. Pemilik memeriksa mutasi lalu mengubah status
 ke `dibayar` → `diproses` → `selesai` di panel admin. Nomor rekening/e-wallet adalah data

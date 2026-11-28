@@ -31,6 +31,7 @@ _login_attempts = {}
 _order_attempts = {}
 _promo_attempts = {}
 _review_attempts = {}
+_proof_attempts = {}
 UNPAID_TTL = 60 * 60 * 24
 
 DEFAULT_PRODUCTS = [
@@ -71,6 +72,8 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 MAX_BODY = 4 * 1024 * 1024
 MAX_JSON_BODY = 64 * 1024
 QRIS_MAX = 2 * 1024 * 1024
+PROOF_DIR = DATA_DIR / "uploads" / "bukti"
+PROOF_RE = re.compile(r"^/api/admin/proof/(\d+)$")
 ASSET_RE = re.compile(r"/assets/[A-Za-z0-9_-]+\.(?:svg|png|jpg|jpeg|webp|ico)")
 TESTI_DIR = DATA_DIR / "uploads" / "testimoni"
 TESTI_URL_RE = re.compile(r"/api/testi-image/([a-f0-9]{16}\.(?:png|jpg|webp))")
@@ -128,7 +131,8 @@ def init_db():
         if "public" not in pcols:
             c.execute("ALTER TABLE promos ADD COLUMN public INTEGER NOT NULL DEFAULT 1")
         cols = {r["name"] for r in c.execute("PRAGMA table_info(orders)")}
-        for col, ddl in (("subtotal", "INTEGER"), ("discount", "INTEGER NOT NULL DEFAULT 0"), ("promo_code", "TEXT NOT NULL DEFAULT ''")):
+        for col, ddl in (("subtotal", "INTEGER"), ("discount", "INTEGER NOT NULL DEFAULT 0"), ("promo_code", "TEXT NOT NULL DEFAULT ''"),
+                         ("proof_image", "TEXT NOT NULL DEFAULT ''"), ("proof_at", "TEXT NOT NULL DEFAULT ''")):
             if col not in cols:
                 c.execute(f"ALTER TABLE orders ADD COLUMN {col} {ddl}")
         c.execute("UPDATE orders SET subtotal=total WHERE subtotal IS NULL")
@@ -231,7 +235,7 @@ def h_public_stats(c, req):
 
 def expire_unpaid(c):
     cutoff = datetime.fromtimestamp(time.time() - UNPAID_TTL, timezone.utc).isoformat(timespec="seconds")
-    for o in c.execute("SELECT id,qty,product_id,promo_code FROM orders WHERE status='menunggu_pembayaran' AND created_at<?", (cutoff,)).fetchall():
+    for o in c.execute("SELECT id,qty,product_id,promo_code FROM orders WHERE status='menunggu_pembayaran' AND proof_image='' AND created_at<?", (cutoff,)).fetchall():
         c.execute("UPDATE products SET stock=stock+? WHERE id=?", (o["qty"], o["product_id"]))
         if o["promo_code"]:
             c.execute("UPDATE promos SET used=MAX(used-1,0) WHERE code=?", (o["promo_code"],))
@@ -431,7 +435,46 @@ def h_admin_notify(c, req):
     latest = c.execute("SELECT COALESCE(MAX(id),0) FROM orders").fetchone()[0]
     rows = [] if req["query"].get("init") else c.execute(
         "SELECT id,code,buyer_name,product_name,qty,unit,total,created_at FROM orders WHERE id>? ORDER BY id DESC LIMIT 20", (after,)).fetchall()
-    return {"latest_id": latest, "new": [{k: r[k] for k in r.keys()} for r in rows]}
+    since = str(req["query"].get("since", ""))
+    proofs = [] if req["query"].get("init") or not since else c.execute(
+        "SELECT id,code,buyer_name,product_name,total,proof_at FROM orders WHERE proof_at>? ORDER BY proof_at DESC LIMIT 20", (since,)).fetchall()
+    return {"latest_id": latest, "new": [{k: r[k] for k in r.keys()} for r in rows],
+            "proofs": [{k: r[k] for k in r.keys()} for r in proofs], "server_time": now_iso()}
+
+
+def h_order_proof(c, req):
+    ip = req["ip"]
+    recent = [t for t in _proof_attempts.get(ip, []) if time.time() - t < 600]
+    if len(recent) >= 10:
+        raise ApiError(429, "Terlalu banyak percobaan, coba lagi nanti")
+    prune(_proof_attempts)
+    _proof_attempts[ip] = recent + [time.time()]
+    b = req["json"]
+    code = str(b.get("code", "")).strip().upper()
+    wa = normalize_wa(str(b.get("whatsapp", "")))
+    o = c.execute("SELECT * FROM orders WHERE code=? AND whatsapp=?", (code, wa)).fetchone()
+    if not o:
+        raise ApiError(400, "Nomor transaksi dan WhatsApp tidak cocok dengan pesanan mana pun")
+    if o["status"] != "menunggu_pembayaran":
+        raise ApiError(400, "Pesanan ini tidak sedang menunggu pembayaran")
+    data, kind = decode_image(b.get("image"))
+    PROOF_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{o['id']}-{secrets.token_hex(6)}.{kind[0]}"
+    (PROOF_DIR / name).write_bytes(data)
+    if o["proof_image"] and (PROOF_DIR / o["proof_image"]).is_file():
+        (PROOF_DIR / o["proof_image"]).unlink()
+    ts = now_iso()
+    c.execute("UPDATE orders SET proof_image=?, proof_at=?, updated_at=? WHERE id=?", (name, ts, ts, o["id"]))
+    return {"ok": True, "code": o["code"], "proof_at": ts}
+
+
+def h_admin_proof(c, req, oid):
+    o = c.execute("SELECT proof_image FROM orders WHERE id=?", (oid,)).fetchone()
+    f = PROOF_DIR / o["proof_image"] if o and o["proof_image"] else None
+    if not f or not f.is_file():
+        raise ApiError(404, "Bukti transfer belum diunggah")
+    ctype = next(t for e, t in IMAGE_TYPES.values() if e == f.suffix[1:])
+    return RawResponse(f.read_bytes(), ctype)
 
 
 def h_admin_top_products(c, req):
@@ -840,7 +883,7 @@ def h_admin_export(c, req):
         if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
             raise ApiError(400, "Format bulan harus YYYY-MM")
         rows = [["No. Transaksi", "Tanggal (WIB)", "Pembeli", "WhatsApp", "Layanan", "Jumlah", "Satuan", "Tujuan",
-                 "Catatan", "Metode Bayar", "Status", "Subtotal (Rp)", "Diskon (Rp)", "Kode Promo", "Total (Rp)"]]
+                 "Catatan", "Metode Bayar", "Status", "Subtotal (Rp)", "Diskon (Rp)", "Kode Promo", "Total (Rp)", "Bukti Transfer"]]
         total_all = total_paid = 0
         for o in c.execute("SELECT * FROM orders ORDER BY id").fetchall():
             t = to_wib(o["created_at"])
@@ -848,7 +891,8 @@ def h_admin_export(c, req):
                 continue
             rows.append([o["code"], t.strftime("%Y-%m-%d %H:%M"), o["buyer_name"], o["whatsapp"], o["product_name"], o["qty"],
                          o["unit"], o["target"], o["note"], o["payment_method"].upper(), STATUS_LABEL.get(o["status"], o["status"]),
-                         o["subtotal"] if o["subtotal"] is not None else o["total"], o["discount"], o["promo_code"], o["total"]])
+                         o["subtotal"] if o["subtotal"] is not None else o["total"], o["discount"], o["promo_code"], o["total"],
+                         "Ada (" + to_wib(o["proof_at"]).strftime("%Y-%m-%d %H:%M") + ")" if o["proof_image"] else "Belum"])
             total_all += o["total"]
             total_paid += o["total"] if o["status"] in PAID else 0
         rows += [[], ["Jumlah pesanan", len(rows) - 1], ["Total nilai pesanan (Rp)", total_all],
@@ -897,6 +941,7 @@ ROUTES = {
     ("GET", "/api/admin/content"): (h_content, True),
     ("POST", "/api/admin/gallery"): (h_admin_gallery_save, True),
     ("POST", "/api/review"): (h_review_submit, False),
+    ("POST", "/api/order/proof"): (h_order_proof, False),
     ("GET", "/api/admin/reviews"): (h_admin_reviews, True),
     ("POST", "/api/admin/reviews/status"): (h_admin_review_status, True),
     ("POST", "/api/admin/reviews/delete"): (h_admin_review_delete, True),
@@ -937,11 +982,16 @@ def handle(method, path, headers, body, ip="?"):
     if ti:
         return h_testi_image(ti.group(1)) if method in ("GET", "HEAD") else json_response(405, {"error": "Metode tidak diizinkan"})
     m = DELETE_RE.match(path)
-    route = ROUTES.get((method, path))
+    pf = PROOF_RE.match(path) if method in ("GET", "HEAD") else None
+    if pf:
+        m = None
+        route = (lambda c, r: h_admin_proof(c, r, int(pf.group(1))), True)
+    else:
+        route = ROUTES.get((method, path))
     if not route and not (m and method == "POST"):
         return json_response(404, {"error": "Endpoint tidak ditemukan"})
     if method == "POST":
-        if len(body) > (MAX_BODY if path in ("/api/admin/qris", "/api/admin/testi-image", "/api/review") else MAX_JSON_BODY):
+        if len(body) > (MAX_BODY if path in ("/api/admin/qris", "/api/admin/testi-image", "/api/review", "/api/order/proof") else MAX_JSON_BODY):
             return json_response(413, {"error": "Body terlalu besar"})
         try:
             data = json.loads(body.decode("utf-8") or "{}")
