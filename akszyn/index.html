@@ -198,7 +198,9 @@ section{padding:84px 0}
   .svc-price{grid-column:2;text-align:left;display:flex;align-items:baseline;gap:6px}
   .svc .js-buy{grid-column:1/-1;width:100%}
 }
-.cat-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:12px;margin:0 0 12px}
+.cat-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,260px) minmax(0,190px);gap:12px;margin:0 0 12px}
+#cSort option{background:#12162a}
+@media (max-width:1100px){.cat-tools{grid-template-columns:1fr 1fr}.cat-tools .c-search{grid-column:1/-1}}
 .c-search{display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);transition:border-color .25s,box-shadow .25s}
 .c-search:focus-within{border-color:var(--purple);box-shadow:0 0 0 4px rgba(124,92,252,.18)}
 .c-search .ico{color:var(--muted)}.c-search input{flex:1;min-width:0;border:0;background:none;outline:none;padding:12px 0}
@@ -596,6 +598,9 @@ textarea.inp{resize:vertical;min-height:70px}
       <div class="cat-tools">
         <label class="c-search"><svg class="ico"><use href="#i-search"/></svg><input id="cSearch" type="search" placeholder="Cari layanan, mis. followers instagram indonesia" autocomplete="off" data-testid="catalog-search-input"></label>
         <select class="inp" id="cCat" aria-label="Kategori layanan" data-testid="catalog-category-select"></select>
+        <select class="inp" id="cSort" aria-label="Urutkan layanan" data-testid="catalog-sort-select">
+          <option value="">Urutan: Kategori</option><option value="murah">Termurah</option><option value="mahal">Termahal</option><option value="cepat">Paling cepat diproses</option>
+        </select>
       </div>
       <p class="cat-meta" id="cMeta" data-testid="catalog-meta"></p>
       <div class="svc-list" id="productGrid" data-testid="product-grid">
@@ -849,7 +854,7 @@ textarea.inp{resize:vertical;min-height:70px}
     pinterest:["b-pinterest","#E60023"],reddit:["b-reddit","#FF4500"],kick:["b-kick","#53FC18"],website:["b-web","#22D3EE"],premium:["i-crown","#34D399"],lainnya:["i-box","#A9B1CF"]};
   function brand(k) { return BRAND[k] || BRAND.lainnya; }
   function logoTile(k, lg) { var b = brand(k); return '<span class="logo-tile' + (lg ? " lg" : "") + '" style="--bc:' + b[1] + '"><svg aria-hidden="true"><use href="#' + b[0] + '"/></svg></span>'; }
-  var cat = {platform:"semua", category:"", q:"", items:[], total:0, busy:false, data:null};
+  var cat = {platform:"semua", category:"", sort:"", q:"", items:[], total:0, busy:false, data:null};
   state.byId = {};
   function remember(list) { list.forEach(function (p) { state.byId[p.id] = p; }); }
   function renderFilters() {
@@ -869,7 +874,10 @@ textarea.inp{resize:vertical;min-height:70px}
   function cardHTML(p) {
     var auto = !!p.smm_auto, pk = BRAND[p.platform] ? p.platform : (p.kind === "premium" ? "premium" : "lainnya");
     var per = p.price_per > 1 ? fmt(p.price_per) + " " + esc(p.unit) : esc(p.unit);
-    var meta = auto ? ['<span class="ok"><svg class="ico"><use href="#i-bolt"/></svg>Otomatis</span>', "<span>Min " + fmt(p.min_qty) + " · Maks " + fmt(p.max_qty) + "</span>"]
+    var meta = auto ? ['<span class="ok"><svg class="ico"><use href="#i-bolt"/></svg>Otomatis</span>',
+        p.speed_min ? '<span data-testid="svc-speed-' + p.id + '"><svg class="ico"><use href="#i-clock"/></svg>± ' + speedTxt(p.speed_min) + "</span>" : "",
+        p.refill ? '<span class="ok"><svg class="ico"><use href="#i-shield"/></svg>Refill</span>' : "",
+        "<span>Min " + fmt(p.min_qty) + " · Maks " + fmt(p.max_qty) + "</span>"]
       : ["<span>" + esc(p.description) + "</span>", "<span>" + (p.price_per === 1 ? "Stok " + fmt(p.stock) : "Min " + fmt(p.min_qty)) + "</span>"];
     return '<article class="svc reveal" style="--bc:' + brand(pk)[1] + '" data-testid="product-card-' + p.id + '">' + logoTile(pk, true) +
       '<div class="svc-info"><h3 title="' + esc(p.name) + '">' + esc(p.name) + '</h3><div class="svc-meta">' + meta.join("") + "</div></div>" +
@@ -882,12 +890,13 @@ textarea.inp{resize:vertical;min-height:70px}
     if (plat === "website" || plat === "lainnya" || !PLAT_WORDS.test(c)) return c;
     return (PLAT_LABEL[plat] || plat) + " · " + c.replace(PLAT_WORDS, "");
   }
+  function speedTxt(m) { return m < 60 ? m + " menit" : m < 1440 ? Math.round(m / 60) + " jam" : Math.round(m / 1440) + " hari"; }
   function groupLabel(p) { return p.smm_auto ? catLabel(p.category, p.platform) : "Produk unggulan"; }
   function rowsHTML(list, prev) {
     var out = "";
     list.forEach(function (p) {
       var g = groupLabel(p);
-      if (g !== prev) { out += '<div class="svc-group" data-testid="svc-group">' + esc(g) + "</div>"; prev = g; }
+      if (!cat.sort && g !== prev) { out += '<div class="svc-group" data-testid="svc-group">' + esc(g) + "</div>"; prev = g; }
       out += cardHTML(p);
     });
     return out;
@@ -905,7 +914,7 @@ textarea.inp{resize:vertical;min-height:70px}
     if (state.offline) { cat.items = state.products.filter(function (p) { return cat.platform === "semua" || p.platform === cat.platform; }); cat.total = cat.items.length; renderProducts(); return Promise.resolve(); }
     var cp = cat.category ? cat.category.split("|")[0] : (cat.platform !== "semua" ? cat.platform : "");
     var qs = "?limit=24&offset=" + (append ? cat.items.length : 0) + (cp ? "&platform=" + encodeURIComponent(cp) : "") +
-      (cat.category ? "&category=" + encodeURIComponent(cat.category.slice(cat.category.indexOf("|") + 1)) : "") + (cat.q ? "&q=" + encodeURIComponent(cat.q) : "");
+      (cat.category ? "&category=" + encodeURIComponent(cat.category.slice(cat.category.indexOf("|") + 1)) : "") + (cat.q ? "&q=" + encodeURIComponent(cat.q) : "") + (cat.sort ? "&sort=" + cat.sort : "");
     var token = (queryItems.t = (queryItems.t || 0) + 1);
     $("#cMore").disabled = true;
     return api("/api/catalog/items" + qs).then(function (d) {
@@ -924,6 +933,7 @@ textarea.inp{resize:vertical;min-height:70px}
       });
   }
   $("#cCat").addEventListener("change", function () { cat.category = this.value; queryItems(false); });
+  $("#cSort").addEventListener("change", function () { cat.sort = this.value; queryItems(false); });
   var cst; $("#cSearch").addEventListener("input", function () { var v = this.value.trim(); clearTimeout(cst); cst = setTimeout(function () { cat.q = v; queryItems(false); }, 350); });
   $("#cMore").addEventListener("click", function () { queryItems(true); });
   function loadSettings() {

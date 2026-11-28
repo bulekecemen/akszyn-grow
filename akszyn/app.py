@@ -138,7 +138,8 @@ def init_db():
         prcols = {r["name"] for r in c.execute("PRAGMA table_info(products)")}
         for col, ddl in (("smm_service_id", "TEXT NOT NULL DEFAULT ''"), ("smm_type", "TEXT NOT NULL DEFAULT 'quantity'"),
                          ("smm_cost", "INTEGER NOT NULL DEFAULT 0"), ("category", "TEXT NOT NULL DEFAULT ''"),
-                         ("smm_auto", "INTEGER NOT NULL DEFAULT 0")):
+                         ("smm_auto", "INTEGER NOT NULL DEFAULT 0"), ("speed", "TEXT NOT NULL DEFAULT ''"),
+                         ("speed_min", "INTEGER NOT NULL DEFAULT 0"), ("refill", "INTEGER NOT NULL DEFAULT 0")):
             if col not in prcols:
                 c.execute(f"ALTER TABLE products ADD COLUMN {col} {ddl}")
         ocols = {r["name"] for r in c.execute("PRAGMA table_info(orders)")}
@@ -157,7 +158,7 @@ def init_db():
         for k, v in (("smm_api_key", ""), ("smm_secret_key", ""), ("smm_markup", "30"), ("smm_auto_forward", "1"),
                      ("smm_auto_status", "1"), ("smm_interval", "120"),
                      ("smm_balance_min", "50000"), ("smm_balance", ""), ("smm_balance_at", ""),
-                     ("smm_catalog_auto", "1"), ("smm_catalog_hours", "6"), ("smm_catalog_at", ""), ("smm_catalog_result", "")):
+                     ("smm_catalog_auto", "1"), ("smm_markup_platform", "{}"), ("smm_catalog_hours", "6"), ("smm_catalog_at", ""), ("smm_catalog_result", "")):
             c.execute("INSERT OR IGNORE INTO settings VALUES(?,?)", (k, v))
         pcols = {r["name"] for r in c.execute("PRAGMA table_info(promos)")}
         if "public" not in pcols:
@@ -283,7 +284,9 @@ def h_catalog_items(c, req):
         raise ApiError(400, "Parameter limit/offset harus angka")
     sql = " WHERE " + " AND ".join(where)
     total = c.execute("SELECT COUNT(*) FROM products" + sql, args).fetchone()[0]
-    rows = c.execute("SELECT * FROM products" + sql + " ORDER BY smm_auto, category, price, id LIMIT ? OFFSET ?", args + [limit, offset]).fetchall()
+    order = {"murah": "price, id", "mahal": "price DESC, id", "cepat": "CASE WHEN speed_min>0 THEN 0 ELSE 1 END, speed_min, price, id"}.get(
+        q.get("sort"), "smm_auto, category, price, id")
+    rows = c.execute("SELECT * FROM products" + sql + " ORDER BY " + order + " LIMIT ? OFFSET ?", args + [limit, offset]).fetchall()
     return {"total": total, "items": [public_product(r) for r in rows]}
 
 
@@ -1237,7 +1240,7 @@ def mask_key(v):
 def h_smm_config_get(c, req):
     s = smm_settings(c)
     return {"api_key": mask_key(s["smm_api_key"]), "secret_key": mask_key(s["smm_secret_key"]),
-            "from_env": bool(os.environ.get("SMM_API_KEY")), "markup": int(s.get("smm_markup") or 0),
+            "from_env": bool(os.environ.get("SMM_API_KEY")), "markup": int(s.get("smm_markup") or 0), "markup_platform": markup_map(s),
             "auto_forward": s.get("smm_auto_forward") == "1", "auto_status": s.get("smm_auto_status") == "1",
             "interval": int(s.get("smm_interval") or 120), "balance_min": int(s.get("smm_balance_min") or 0),
             "catalog_auto": s.get("smm_catalog_auto") == "1", "catalog_hours": int(s.get("smm_catalog_hours") or 6),
@@ -1253,6 +1256,13 @@ def h_smm_config_save(c, req):
                 raise ApiError(400, "Kunci terlalu panjang")
             set_setting(c, key, v)
     set_setting(c, "smm_markup", str(require_int(b, "markup", 0, 1000, "Markup")))
+    if isinstance(b.get("markup_platform"), dict):
+        mp = {}
+        for k, v in b["markup_platform"].items():
+            if k not in PLATFORMS + ("website", "lainnya") or v in (None, ""):
+                continue
+            mp[k] = require_int({"v": v}, "v", 0, 1000, f"Markup {k}")
+        set_setting(c, "smm_markup_platform", json.dumps(mp))
     set_setting(c, "smm_interval", str(require_int(b, "interval", 30, 3600, "Interval")))
     if b.get("balance_min") not in (None, ""):
         set_setting(c, "smm_balance_min", str(require_int(b, "balance_min", 0, 10**10, "Batas saldo")))
@@ -1262,6 +1272,7 @@ def h_smm_config_save(c, req):
     if b.get("catalog_hours") not in (None, ""):
         set_setting(c, "smm_catalog_hours", str(require_int(b, "catalog_hours", 1, 168, "Interval sinkron katalog")))
     set_setting(c, "smm_auto_status", "1" if b.get("auto_status") else "0")
+    reprice_auto(c)
     return h_smm_config_get(c, req)
 
 
@@ -1393,7 +1404,7 @@ def h_smm_services(req):
         cost = int(float(sv.get("price") or 0))
         out.append({"id": str(sv.get("id")), "category": sv.get("category"), "name": sv.get("name"), "note": sv.get("note"),
                     "min": int(float(sv.get("min") or 1)), "max": int(float(sv.get("max") or 1)), "cost": cost,
-                    "sell": -(-cost * (100 + markup) // 10000) * 100, "logo": sv.get("tipe_logo"), "speed": sv.get("speed"),
+                    "sell": sell_price(cost, markup_for(s, detect_platform(sv.get("tipe_logo"), sv.get("category"), sv.get("name")))), "logo": sv.get("tipe_logo"), "speed": sv.get("speed"),
                     "kind": guess_kind(sv.get("category", ""), sv.get("name", "")), "linked_product": linked.get(str(sv.get("id")))})
         if len(out) >= 200:
             break
@@ -1429,14 +1440,14 @@ def h_smm_reprice(req):
     markup = int(s.get("smm_markup") or 0)
     changed, missing = 0, []
     with _db_lock, db() as c:
-        for p in c.execute("SELECT id,name,smm_service_id FROM products WHERE smm_service_id<>''").fetchall():
+        for p in c.execute("SELECT id,name,smm_service_id,platform FROM products WHERE smm_service_id<>''").fetchall():
             sv = data.get(p["smm_service_id"])
             if not sv:
                 missing.append(p["name"])
                 continue
             cost = int(float(sv.get("price") or 0))
             c.execute("UPDATE products SET smm_cost=?, price=?, min_qty=MAX(min_qty,?) WHERE id=?",
-                      (cost, -(-cost * (100 + markup) // 10000) * 100, int(float(sv.get("min") or 1)), p["id"]))
+                      (cost, sell_price(cost, markup_for(s, p["platform"])), int(float(sv.get("min") or 1)), p["id"]))
             changed += 1
     return {"updated": changed, "missing": missing, "markup": markup}
 
@@ -1615,6 +1626,37 @@ def detect_platform(logo, category="", name=""):
     return np or cp or first_platform(logo) or "lainnya"
 
 
+def markup_map(s):
+    try:
+        m = json.loads(s.get("smm_markup_platform") or "{}")
+    except ValueError:
+        return {}
+    return m if isinstance(m, dict) else {}
+
+
+def markup_for(s, platform):
+    m = markup_map(s)
+    return int(m[platform]) if platform in m else int(s.get("smm_markup") or 0)
+
+
+def sell_price(cost, pct):
+    return -(-cost * (100 + pct) // 10000) * 100
+
+
+def reprice_auto(c):
+    s = smm_settings(c)
+    n = 0
+    for r in c.execute("SELECT id, platform, smm_cost FROM products WHERE smm_auto=1").fetchall():
+        price = sell_price(r["smm_cost"], markup_for(s, r["platform"]))
+        n += c.execute("UPDATE products SET price=? WHERE id=? AND price<>?", (price, r["id"], price)).rowcount
+    return n
+
+
+def parse_speed(v):
+    m = re.match(r"\s*(\d+)\s*(detik|menit|jam|hari)", str(v or "").lower())
+    return max(1, int(m.group(1)) * {"detik": 1, "menit": 60, "jam": 3600, "hari": 86400}[m.group(2)] // 60) if m else 0
+
+
 def smm_sync_catalog(creds=None):
     s = creds or with_creds()
     data = smm_call(s, "services")
@@ -1639,9 +1681,11 @@ def smm_sync_catalog(creds=None):
             name, cat = str(sv.get("name") or f"Layanan {sid}")[:80], str(sv.get("category") or "Lainnya")[:120]
             komen = menu == "2"
             kind = "comment" if komen else (qty_kind(name) or qty_kind(cat) or "lainnya")
-            price = -(-cost * (100 + markup) // 10000) * 100
             unit = "komentar" if kind == "comment" else (kind if kind != "lainnya" else "unit")
             plat = detect_platform(sv.get("tipe_logo"), cat, name)
+            price = sell_price(cost, markup_for(s, plat))
+            speed = str(sv.get("speed") or "")[:40]
+            spd, refill = parse_speed(speed), int(str(sv.get("refill")).lower() in ("true", "1", "yes"))
             desc = htmllib.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?i)<br\s*/?>", "\n", str(sv.get("note") or ""))))
             desc = re.sub(r"\n\s*\n+", "\n", desc).strip()[:240] or cat
             row = rows.get(sid)
@@ -1651,14 +1695,15 @@ def smm_sync_catalog(creds=None):
                 updated += 1
             elif row:
                 c.execute("UPDATE products SET name=?, category=?, description=?, platform=?, kind=?, price=?, smm_cost=?, min_qty=?, max_qty=?,"
-                          " smm_type=?, unit=?, active=1 WHERE id=?",
-                          (name, cat, desc, plat, kind, price, cost, mn, max(mn, min(mx, 10**7)), "komen" if komen else "quantity", unit, row["id"]))
+                          " smm_type=?, unit=?, speed=?, speed_min=?, refill=?, active=1 WHERE id=?",
+                          (name, cat, desc, plat, kind, price, cost, mn, max(mn, min(mx, 10**7)), "komen" if komen else "quantity", unit,
+                           speed, spd, refill, row["id"]))
                 updated += 1
             else:
                 c.execute("INSERT INTO products(name,platform,kind,description,price,price_per,unit,min_qty,max_qty,step,stock,active,created_at,"
-                          "smm_service_id,smm_type,smm_cost,category,smm_auto) VALUES(?,?,?,?,?,1000,?,?,?,1,?,1,?,?,?,?,?,1)",
+                          "smm_service_id,smm_type,smm_cost,category,smm_auto,speed,speed_min,refill) VALUES(?,?,?,?,?,1000,?,?,?,1,?,1,?,?,?,?,?,1,?,?,?)",
                           (name, plat, kind, desc, price, unit, mn, max(mn, min(mx, 10**7)), 10**6 if komen else 10**9, now_iso(), sid,
-                           "komen" if komen else "quantity", cost, cat))
+                           "komen" if komen else "quantity", cost, cat, speed, spd, refill))
                 added += 1
         for sid, row in rows.items():
             if row["smm_auto"] and sid not in seen:

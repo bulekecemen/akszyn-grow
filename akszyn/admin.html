@@ -221,6 +221,10 @@ tr.fresh{animation:fresh 2.4s ease}
 @media (max-width:480px){.rev{flex-direction:column}.rev-img{width:100%;height:180px}}
 .warn{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:20px;border-radius:16px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:#fde68a;font-size:14px;animation:up .4s var(--ease)}
 .warn .ico{color:var(--amber);flex:none}.warn div{flex:1}
+.mk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:6px 0 8px}
+.mk-row{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.mk-row span{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mk-row small{color:var(--muted);font-size:11.5px}
+.mk-row input{width:74px}
 .warn.crit{background:rgba(244,114,182,.1);border-color:rgba(244,114,182,.5);color:#fbcfe8}.warn.crit .ico{color:var(--pink)}
 .warn .w-acts{display:flex;gap:8px;flex-wrap:wrap;flex:none}
 .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:10px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
@@ -484,6 +488,11 @@ tr.fresh{animation:fresh 2.4s ease}
           <div class="field"><label for="smBalMin">Peringatkan jika saldo panel di bawah (Rp)</label><input class="inp" id="smBalMin" type="number" min="0" step="1000" data-testid="smm-balance-min-input"><small class="muted" id="smBalInfo" data-testid="smm-balance-info"></small></div>
           <label class="sw" style="margin-bottom:8px"><input type="checkbox" id="smAuto" data-testid="smm-auto-forward-checkbox">Teruskan otomatis saat pesanan ditandai Dibayar</label>
           <label class="sw" style="margin-bottom:14px"><input type="checkbox" id="smAutoSt" data-testid="smm-auto-status-checkbox">Perbarui status toko otomatis (Success → Selesai, Canceled → Batal)</label>
+          <div class="field" style="padding:14px;border:1px solid var(--line);border-radius:14px" data-testid="smm-markup-platform-box">
+            <label>Markup per platform (%) <small class="muted">— kosongkan untuk ikut markup umum</small></label>
+            <div class="mk-grid" id="smMkGrid"></div>
+            <small class="muted">Harga jual semua layanan katalog langsung dihitung ulang saat disimpan.</small>
+          </div>
           <div class="field" style="padding:14px;border:1px solid var(--line);border-radius:14px" data-testid="smm-catalog-box">
             <label class="sw" style="margin-bottom:8px"><input type="checkbox" id="smCat" data-testid="smm-catalog-auto-checkbox">Tampilkan semua layanan panel di toko & sinkron otomatis</label>
             <div class="acts" style="align-items:center"><span class="muted">Sinkron tiap</span><input class="inp inp-sm" id="smCatH" type="number" min="1" max="168" style="width:80px" data-testid="smm-catalog-hours-input"><span class="muted">jam</span>
@@ -1070,6 +1079,7 @@ tr.fresh{animation:fresh 2.4s ease}
   function loadSmm() {
     return api("/api/admin/smm/config").then(function (s) {
       $("#smKey").value = s.api_key; $("#smSecret").value = s.secret_key; $("#smMarkup").value = s.markup; $("#smInterval").value = s.interval; $("#smBalMin").value = s.balance_min;
+      renderMarkupGrid(s);
       $("#smCat").checked = s.catalog_auto; $("#smCatH").value = s.catalog_hours; catInfo(s.catalog_result);
       $("#smAuto").checked = s.auto_forward; $("#smAutoSt").checked = s.auto_status;
       $("#smInfo").textContent = s.from_env ? "Kunci dibaca dari variabel lingkungan server (SMM_API_KEY / SMM_SECRET_KEY)." : (s.api_key ? "Kunci tersimpan (disamarkan). Kosongkan/biarkan untuk tidak mengubah." : "Kunci belum diisi.");
@@ -1077,7 +1087,7 @@ tr.fresh{animation:fresh 2.4s ease}
   }
   $("#smmForm").addEventListener("submit", function (e) {
     e.preventDefault(); $("#smErr").textContent = ""; var btn = e.submitter; busy(btn, true);
-    api("/api/admin/smm/config", {api_key:$("#smKey").value, secret_key:$("#smSecret").value, markup:$("#smMarkup").value, interval:$("#smInterval").value, balance_min:$("#smBalMin").value, catalog_auto:$("#smCat").checked, catalog_hours:$("#smCatH").value,
+    api("/api/admin/smm/config", {api_key:$("#smKey").value, secret_key:$("#smSecret").value, markup:$("#smMarkup").value, interval:$("#smInterval").value, balance_min:$("#smBalMin").value, markup_platform:collectMarkup(), catalog_auto:$("#smCat").checked, catalog_hours:$("#smCatH").value,
       auto_forward:$("#smAuto").checked, auto_status:$("#smAutoSt").checked}).then(function () { toast("Integrasi disimpan"); loadSmm(); loadBalance(); })
       .catch(function (ex) { $("#smErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
@@ -1086,6 +1096,18 @@ tr.fresh{animation:fresh 2.4s ease}
     api("/api/admin/smm/test", {}).then(function (d) { $("#smInfo").textContent = "Terhubung sebagai " + (d.username || "-") + " · saldo panel " + rupiah(Number(d.balance) || 0); toast("Koneksi panel berhasil"); loadBalance(); })
       .catch(function (ex) { $("#smErr").textContent = ex.message; }).then(function () { busy(btn, false); });
   });
+  var MK_LABEL = {instagram:"Instagram",tiktok:"TikTok",youtube:"YouTube",facebook:"Facebook",twitter:"Twitter / X",telegram:"Telegram",shopee:"Shopee",spotify:"Spotify",threads:"Threads",whatsapp:"WhatsApp",discord:"Discord",twitch:"Twitch",linkedin:"LinkedIn",soundcloud:"SoundCloud",pinterest:"Pinterest",reddit:"Reddit",kick:"Kick",website:"Website Traffic",lainnya:"Lainnya"};
+  function renderMarkupGrid(s) {
+    fetch("/api/catalog").then(function (r) { return r.json(); }).catch(function () { return {platforms:[]}; }).then(function (cat) {
+      var counts = {}; (cat.platforms || []).forEach(function (p) { counts[p.k] = p.n; });
+      var keys = Object.keys(MK_LABEL).sort(function (a, b) { return (counts[b] || 0) - (counts[a] || 0); });
+      $("#smMkGrid").innerHTML = keys.map(function (k) {
+        var v = s.markup_platform && s.markup_platform[k] !== undefined ? s.markup_platform[k] : "";
+        return '<label class="mk-row"><span>' + MK_LABEL[k] + ' <small>' + fmt(counts[k] || 0) + '</small></span><input class="inp inp-sm" type="number" min="0" max="1000" data-mk="' + k + '" value="' + v + '" placeholder="' + s.markup + '" data-testid="smm-markup-' + k + '-input"></label>';
+      }).join("");
+    });
+  }
+  function collectMarkup() { var m = {}; $$("#smMkGrid [data-mk]").forEach(function (i) { m[i.dataset.mk] = i.value.trim(); }); return m; }
   function catInfo(r) {
     $("#smCatInfo").textContent = r ? "Terakhir sinkron " + new Date(r.at).toLocaleString("id-ID", {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) + " · " + fmt(r.total) + " layanan di panel · +" + fmt(r.added) + " baru, " + fmt(r.updated) + " diperbarui, " + fmt(r.hidden) + " disembunyikan · markup " + r.markup + "%" : "Belum pernah sinkron.";
   }
