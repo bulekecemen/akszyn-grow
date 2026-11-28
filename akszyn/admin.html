@@ -1061,6 +1061,7 @@ tr.fresh{animation:fresh 2.4s ease}
   }
   function showOrdersTab() { var t = $('.tab[data-tab="orders"]'); if (t) t.click(); $("#v-orders").scrollIntoView({behavior:"smooth", block:"start"}); }
   function poll() {
+    if (lastId !== null) loadReviews();
     api("/api/admin/notify?" + (lastId === null ? "init=1" : "after=" + lastId)).then(function (d) {
       if (lastId === null) { lastId = d.latest_id; return; }
       if (!d.new.length) return;

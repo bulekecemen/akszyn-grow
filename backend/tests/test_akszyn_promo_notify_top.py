@@ -149,7 +149,7 @@ class TestOrderPromo:
 # ---- notifications + top products ----
 class TestNotifyTop:
     def test_notify_and_top(self, admin, tracker):
-        latest = admin.get(f"{API}/admin/notify?after=0").json()
+        latest = admin.get(f"{API}/admin/notify?after=0&init=1").json()
         assert latest["new"] == [] and isinstance(latest["latest_id"], int)
         assert admin.get(f"{API}/admin/notify?after=abc").status_code == 400
         top0 = {t["product_id"]: t for t in admin.get(f"{API}/admin/top-products?days=30").json()}

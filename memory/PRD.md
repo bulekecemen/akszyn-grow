@@ -20,6 +20,7 @@ Website penjualan layanan digital "Akszyn Store" (followers, likes, views, akun 
 - Export laporan CSV (pesanan per bulan WIB + ringkasan pendapatan per bulan), anti formula-injection
 - Upload QRIS resmi (disk data/uploads, tampil di modal pembayaran), Testimoni & FAQ dikelola dari admin, grafik pendapatan per bulan (6/12 bulan) di dashboard
 - Notifikasi pesanan baru (polling 15 dtk, pop-up, lonceng, bunyi Web Audio, notifikasi browser), kode promo (persen/nominal, min belanja, maks potongan, kuota, kedaluwarsa), produk terlaris (30/90/semua)
+- Ulasan pembeli terverifikasi (kode transaksi + WA, pesanan selesai, moderasi admin), galeri bukti (slider), banner promo katalog (flag 'Tampil di banner'), gambar testimoni
 - Tested: backend 100%, frontend all flows pass (iteration_1)
 
 ## Backlog

@@ -221,7 +221,8 @@ section{padding:84px 0}
 .lb img{max-width:min(900px,100%);max-height:calc(100dvh - 40px);border-radius:16px;box-shadow:0 40px 90px rgba(0,0,0,.6);transform:scale(.94);transition:transform .4s var(--ease)}
 .lb.open img{transform:none}
 .lb .x{position:absolute;top:18px;right:18px}
-.t-card blockquote{margin:0;font-size:15.5px;color:#dfe3f7;flex:1}
+.t-card blockquote{margin:0;font-size:15.5px;color:#dfe3f7}
+.t-card .who{margin-top:auto}
 .who{display:flex;align-items:center;gap:12px}
 .ava{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-family:var(--head);font-weight:700;color:#0b0d1a}
 .who b{display:block;font-size:15px}.who small{color:var(--muted)}
@@ -333,7 +334,7 @@ textarea.inp{resize:vertical;min-height:70px}
 .note-local{font-size:12.5px;color:var(--amber);margin:0 0 12px}
 
 /* toast */
-.toast{position:fixed;left:50%;bottom:28px;z-index:90;transform:translate(-50%,30px);opacity:0;padding:12px 18px;border-radius:14px;background:#1b2042;border:1px solid var(--line);font-size:14px;font-weight:600;transition:opacity .3s,transform .4s var(--ease);pointer-events:none}
+.toast{position:fixed;left:50%;top:22px;z-index:96;transform:translate(-50%,-30px);opacity:0;padding:12px 18px;border-radius:14px;background:#1b2042;border:1px solid var(--line);font-size:14px;font-weight:600;transition:opacity .3s,transform .4s var(--ease);pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 /* reveal */
@@ -354,7 +355,7 @@ textarea.inp{resize:vertical;min-height:70px}
 @media (min-width:861px){.nav-links .m-cta{display:none}}
 .nav-links .m-cta{display:none}
 @media (max-width:860px){
-  .nav{flex-wrap:wrap;border-radius:26px}
+  .nav{flex-wrap:wrap;border-radius:26px;row-gap:0}
   .nav-toggle{display:inline-flex}
   .nav-cta{display:none}
   .nav-links{order:3;width:100%;flex-direction:column;gap:2px;max-height:0;overflow:hidden;opacity:0;transition:max-height .45s var(--ease),opacity .3s,padding .3s}
@@ -809,10 +810,11 @@ textarea.inp{resize:vertical;min-height:70px}
     }).join("");
     syncDots(); startAuto();
   }
-  function perView() { var s = $("#slider"), f = s.firstElementChild; return f ? Math.max(1, Math.round(s.clientWidth / (f.getBoundingClientRect().width + 18))) : 1; }
-  function pages() { return Math.max(1, Math.ceil($("#slider").children.length / perView())); }
-  function curPage() { var s = $("#slider"); return Math.round(s.scrollLeft / Math.max(1, s.clientWidth)); }
-  function goPage(p) { var s = $("#slider"), n = pages(); p = (p + n) % n; s.scrollTo({left:p * s.clientWidth, behavior:reduce ? "auto" : "smooth"}); }
+  function pageStep() { var s = $("#slider"), f = s.firstElementChild; if (!f) return 1; var w = f.getBoundingClientRect().width + 18; return w * Math.max(1, Math.floor((s.clientWidth + 18) / w)); }
+  function maxScroll() { var s = $("#slider"); return Math.max(0, s.scrollWidth - s.clientWidth); }
+  function pages() { var m = maxScroll(); return m <= 4 ? 1 : Math.ceil((m - 4) / pageStep()) + 1; }
+  function curPage() { var s = $("#slider"); return s.scrollLeft >= maxScroll() - 4 ? pages() - 1 : Math.round(s.scrollLeft / pageStep()); }
+  function goPage(p) { var s = $("#slider"), n = pages(); p = (p + n) % n; s.scrollTo({left:p === n - 1 ? maxScroll() : p * pageStep(), behavior:reduce ? "auto" : "smooth"}); }
   function syncDots() {
     var n = pages(), c = curPage();
     $("#slDots").innerHTML = n > 1 ? new Array(n).join(",").split(",").map(function (_, i) { return '<button class="' + (i === c ? "on" : "") + '" data-p="' + i + '" aria-label="Halaman ' + (i + 1) + '"></button>'; }).join("") : "";
@@ -909,6 +911,10 @@ textarea.inp{resize:vertical;min-height:70px}
     $("#discLine").innerHTML = fresh && pr.discount ? "<s>" + rupiah(sub) + "</s>Hemat " + rupiah(pr.discount) + " (" + esc(pr.code) + ")" : "";
     if (pr && !fresh) { clearTimeout(syncTotal._t); syncTotal._t = setTimeout(function () { checkPromo(true); }, 450); }
   }
+  function recheckPromo() {
+    if (state.promo || !$("#fPromo").value.trim()) return;
+    clearTimeout(recheckPromo._t); recheckPromo._t = setTimeout(function () { checkPromo(true); }, 450);
+  }
   function promoMsg(text, cls) { var m = $("#promoMsg"); m.textContent = text; m.className = "hint promo-msg " + (cls || ""); }
   function checkPromo(silent) {
     var code = $("#fPromo").value.trim().toUpperCase(), wrap = $(".promo");
@@ -922,8 +928,8 @@ textarea.inp{resize:vertical;min-height:70px}
       .then(function () { $("#promoBtn").disabled = false; $("#promoBtn").textContent = state.promo ? "Hapus" : "Pakai"; syncTotal(); });
   }
   function bindForm() {
-    $("#fProduct").addEventListener("change", function () { syncProduct(false); });
-    $("#fQty").addEventListener("input", syncTotal);
+    $("#fProduct").addEventListener("change", function () { syncProduct(false); recheckPromo(); });
+    $("#fQty").addEventListener("input", function () { syncTotal(); recheckPromo(); });
     $("#qMinus").addEventListener("click", function () { stepQty(-1); });
     $("#qPlus").addEventListener("click", function () { stepQty(1); });
     $("#orderForm").addEventListener("submit", submitOrder);
@@ -937,7 +943,7 @@ textarea.inp{resize:vertical;min-height:70px}
   }
   function stepQty(dir) {
     var p = state.current, q = $("#fQty"), v = (Number(q.value) || 0) + dir * p.step;
-    q.value = Math.max(p.min_qty, Math.min(Number(q.max), v)); syncTotal();
+    q.value = Math.max(p.min_qty, Math.min(Number(q.max), v)); syncTotal(); recheckPromo();
   }
   function openModal(pid) {
     lastFocus = document.activeElement;

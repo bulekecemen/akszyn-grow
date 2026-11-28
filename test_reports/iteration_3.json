@@ -1,0 +1,46 @@
+{
+  "summary": "Tested buyer reviews (API + catalog modal + admin moderation), proof gallery (admin upload/caption/reorder/save + catalog slider/lightbox), admin testimonial image upload, public promo banner (API filters, catalog banner, prefill, close, admin 'Tampil di banner'), plus regression (order with HEMAT10 via UI/API, admin login, notif bell, previous promo/notify suite). New pytest suite 17/17 pass; previous promo/notify suite 15/15 after updating one outdated assertion. Found 2 real bugs: (1) toggling Aktifkan/Nonaktifkan in admin re-publishes a promo hidden from the banner; (2) gallery slider gets stuck on the last slide on mobile (autoplay never loops, next does nothing, last dot never active). Plus a UX issue: the code from the banner is filled in with the default qty below min_total and is not re-checked when qty changes.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/admin/promos (via admin promo-toggle-<id>)", "issue": "promo_dict returns public as int 0/1. The admin toggle posts the whole promo object back (public:0), but h_admin_promo_save sets public = 0 only when b.get('public') is False, so 0 becomes 1. Clicking Nonaktifkan/Aktifkan on a hidden promo makes it public again (reproduced via API: saved with public:0 -> response public:1). Fix: public = 1 if b.get('public', True) not in (False, 0, '0') else 0, or return bool from promo_dict / send a bool from the toggle.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "cleanup_images", "issue": "Images of rejected reviews are not in the keep set, so they are deleted after 1h. If the admin later sets that review back to approved/pending, its image is broken (404)."},
+      {"endpoint": "POST /api/review", "issue": "_review_attempts dict grows without limit (old IP keys are never removed). Same pattern as the other limiters."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Catalog gallery slider (index.html goPage/curPage/pages)", "issue": "On mobile (390px), slides are about 258px wide in a 362px container. perView rounds to 1, so pages()=3, but scrollable width is only 451px (less than 2*clientWidth). goPage(2) scrolls to 724, which is clamped to 451. curPage() then returns round(451/362)=1, so autoplay and next keep calling goPage(2): the slider stays on the last slide forever, never wraps to the start, and dot 3 is never active. Fix: page step = slide width + gap (times perView) and/or treat scrollLeft >= scrollWidth-clientWidth-4 as the last page, so next/autoplay wraps to 0.", "selector": "[data-testid=gallery-slider], [data-testid=gallery-next-btn]", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Promo banner -> order modal prefill", "issue": "buy-btn-1 opens with the default qty 1000 (Rp15.000). HEMAT10 has a min of Rp20.000, so the prefilled code shows a red 'Minimal belanja Rp20.000' error right away. When the user raises qty to 2000 the promo is not re-checked and the error stays until they click Pakai manually. Re-run checkPromo(true) (debounced) on qty/product change when #fPromo has a value and state.promo is null.", "affected_selectors": ["order-promo-input", "order-promo-message"]}
+    ],
+    "design_issues": [
+      {"screen": "Catalog testimonials", "issues": ["When some cards have images, cards without images in the same row stretch to the same height and leave a large empty gap between the quote and the author."]},
+      {"screen": "Catalog order modal", "issues": ["The toast 'Kode HEMAT10 disalin...' overlaps the Kirim Pesanan button at the bottom of the modal."]},
+      {"screen": "Admin promo modal", "issues": ["'Berlaku sampai' uses the browser's native date input (mm/dd/yyyy). Acceptable for vanilla HTML, but the format does not match the Indonesian UI."]},
+      {"screen": "Admin reviews tab", "issues": ["The filter defaults to 'Menunggu', so an approved review disappears from the list right away. This is fine, but there is no note saying it moved to 'Disetujui'."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_akszyn_reviews_gallery_promo.py", "/app/backend/tests/test_akszyn_promo_notify_top.py", "/app/test_reports/pytest/pytest_results_iter4.xml"],
+  "action_items": [
+    "Fix the promo 'public' flag being reset to 1 when the admin toggles active (int 0 vs 'is False' check in h_admin_promo_save)",
+    "Fix the gallery slider page math on mobile so next, autoplay and dots reach the last slide and wrap to the first",
+    "Re-check the prefilled promo code when qty or product changes in the order modal",
+    "Optional: keep images of rejected reviews (or don't prune while the review row exists); fix testimonial card empty gap; move the toast so it does not cover the modal submit button"
+  ],
+  "critical_code_review_comments": [
+    "app.py (1009 lines) and index.html/admin.html (~1100 lines each) are above the 700-line guideline; consider splitting them into modules (handlers/promos/reviews/content).",
+    "h_review_submit validates name/rating/text only after the order lookup and duplicate check. This is fine, but each malformed attempt still uses up the 6/10min quota.",
+    "Gallery multi-upload appends items in upload completion order, not file selection order (concurrent Promise jobs), so the order is non-deterministic.",
+    "Gallery move buttons (.js-gmv) have no data-testid."
+  ],
+  "updated_files": ["/app/backend/tests/test_akszyn_reviews_gallery_promo.py (new)", "/app/backend/tests/test_akszyn_promo_notify_top.py (notify init assertion now uses &init=1 to match the intended behaviour change)"],
+  "success_rate": {"backend": "100% of the 17 new tests (1 high bug found by manual API check of the toggle path)", "frontend": "~85% (slider mobile wrap bug, promo prefill not re-validated)"},
+  "seed_data_creation": "None kept. Cleanup done: TEST reviews deleted, all TEST_ orders set to batal, gallery cleared, the 3 original testimonials restored without images, 4 FAQs intact, HEMAT10 public=1 active used=0, TEST promos deleted, admin password unchanged, AKSAN order untouched. Orphan uploaded test image files stay on disk until cleanup_images prunes them (>1h).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run each test file with -n 0 right after `sudo supervisorctl restart backend` (limiters: order 10/10min, review 6/10min). POST /api/order does not return the order id; look it up by code via GET /api/admin/orders. The order promo field is promo_code. Admin reviews filter defaults to 'pending'. To test slider prev/next on desktop you need >3 gallery images; on mobile (390px) 3 are enough. Test PNGs: generate them with PIL into /tmp/imgs.",
+  "rca of the issue": "Promo public reset: promo_dict serializes public as the raw SQLite int, the admin toggle spreads the object into the payload, and the backend compares with `is False`, so 0 is never treated as false. Slider: goPage/curPage assume one page = clientWidth, but slides are narrower than the container and perView rounds to 1. The last page offset is out of range and clamped, curPage underestimates the index, and the next page is always the same unreachable one."
+}

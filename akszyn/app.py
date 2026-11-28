@@ -325,7 +325,7 @@ def h_me(c, req):
 
 
 def promo_dict(r):
-    return {k: r[k] for k in r.keys()} | {"active": bool(r["active"])}
+    return {k: r[k] for k in r.keys()} | {"active": bool(r["active"]), "public": bool(r["public"])}
 
 
 def apply_promo(c, raw_code, subtotal):
@@ -386,7 +386,7 @@ def h_admin_promo_save(c, req):
               "min_total": require_int(b, "min_total", 0, 10**10, "Minimal belanja"),
               "max_discount": require_int(b, "max_discount", 0, 10**10, "Maksimal potongan"),
               "quota": require_int(b, "quota", 0, 10**7, "Kuota"), "expires": expires,
-              "active": 0 if b.get("active") is False else 1, "public": 0 if b.get("public") is False else 1}
+              "active": 0 if b.get("active") is False else 1, "public": 0 if b.get("public") in (False, 0, "0") else 1}
     dup = c.execute("SELECT id FROM promos WHERE code=?", (code,)).fetchone()
     pid = b.get("id")
     if pid:
@@ -626,7 +626,7 @@ def h_admin_content_save(c, req):
 def cleanup_images(c):
     content = get_content(c)
     urls = [t.get("image") for t in content["testimonials"]] + [g["image"] for g in content["gallery"]]
-    urls += [r["image"] for r in c.execute("SELECT image FROM reviews WHERE status<>'rejected'")]
+    urls += [r["image"] for r in c.execute("SELECT image FROM reviews")]
     keep = {u.rsplit("/", 1)[1] for u in urls if u}
     if TESTI_DIR.exists():
         for f in TESTI_DIR.iterdir():
