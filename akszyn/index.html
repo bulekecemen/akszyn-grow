@@ -863,7 +863,7 @@ textarea.inp{resize:vertical;min-height:70px}
     var cats = d.categories.filter(function (c) { return cat.platform === "semua" || c.platform === cat.platform; });
     $("#cCat").innerHTML = '<option value="">Semua kategori (' + fmt(cats.length) + ")</option>" + cats.map(function (c) {
       var v = c.platform + "|" + c.name;
-      return '<option value="' + esc(v) + '"' + (v === cat.category ? " selected" : "") + ">" + esc(c.name) + (cat.platform === "semua" ? " (" + esc(PLAT_LABEL[c.platform] || c.platform) + ")" : "") + " · " + fmt(c.n) + "</option>";
+      return '<option value="' + esc(v) + '"' + (v === cat.category ? " selected" : "") + ">" + esc(catLabel(c.name, c.platform)) + " · " + fmt(c.n) + "</option>";
     }).join("");
   }
   function cardHTML(p) {
@@ -877,12 +877,12 @@ textarea.inp{resize:vertical;min-height:70px}
       '<button class="btn btn-primary btn-sm js-buy" data-id="' + p.id + '"' + (p.stock <= 0 ? " disabled" : "") + ' data-testid="buy-btn-' + p.id + '">' + (p.stock <= 0 ? "Habis" : "Beli") + '<svg class="ico go"><use href="#i-arrow"/></svg></button></article>';
   }
   var PLAT_WORDS = /^(instagram|ig|tiktok|youtube|yt|facebook|fb|twitter|x|telegram|tg|shopee|spotify|threads|whatsapp|wa|discord|twitch|linkedin|soundcloud|pinterest|reddit|kick(\.com)?)\s*[-–:|]\s*/i;
-  function groupLabel(p) {
-    if (!p.smm_auto) return "Produk unggulan";
-    var c = (p.category || "Lainnya").trim();
-    if (p.platform === "website" || p.platform === "lainnya" || !PLAT_WORDS.test(c)) return c;
-    return (PLAT_LABEL[p.platform] || p.platform) + " · " + c.replace(PLAT_WORDS, "");
+  function catLabel(c, plat) {
+    c = (c || "Lainnya").trim();
+    if (plat === "website" || plat === "lainnya" || !PLAT_WORDS.test(c)) return c;
+    return (PLAT_LABEL[plat] || plat) + " · " + c.replace(PLAT_WORDS, "");
   }
+  function groupLabel(p) { return p.smm_auto ? catLabel(p.category, p.platform) : "Produk unggulan"; }
   function rowsHTML(list, prev) {
     var out = "";
     list.forEach(function (p) {
@@ -1363,7 +1363,7 @@ textarea.inp{resize:vertical;min-height:70px}
   document.addEventListener("click", function (e) {
     var buy = e.target.closest(".js-buy"); if (buy) { openModal(Number(buy.dataset.id)); return; }
     if (e.target.closest("[data-close]")) { closeModal(); return; }
-    var f = e.target.closest(".filter"); if (f) { cat.platform = f.dataset.f; cat.category = ""; renderFilters(); queryItems(false); $(".plat-side").classList.remove("open"); $("#platToggle").setAttribute("aria-expanded", "false"); return; }
+    var f = e.target.closest(".filter"); if (f) { cat.platform = f.dataset.f; cat.category = ""; renderFilters(); queryItems(false); var sd0 = $(".plat-side"); if (sd0.classList.contains("open")) { sd0.classList.remove("open"); $("#platToggle").setAttribute("aria-expanded", "false"); window.scrollTo({top: sd0.getBoundingClientRect().top + scrollY - 90, behavior: "smooth"}); } return; }
     if (e.target.closest("#platToggle")) { var sd = $(".plat-side"), op = sd.classList.toggle("open"); $("#platToggle").setAttribute("aria-expanded", String(op)); return; }
     var c = e.target.closest(".copy");
     if (c) { var v = c.dataset.copy; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { toast("Disalin: " + v); }, function () { toast(v); }); return; }

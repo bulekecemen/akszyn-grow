@@ -1,0 +1,29 @@
+{
+  "summary": "Frontend-only test of the new vertical platform sidebar and vertical service list with brand logos (Akszyn Store /app/akszyn/index.html). Desktop 1920: sticky .plat-side (position sticky, top 96px, stays at 96px while scrolling). It lists 21 platforms (Semua + 20). Every logo tile resolves to an existing SVG symbol (18x18, brand colour, no empty tiles). The active item is highlighted (aria-pressed). The list scrolls inside itself (max-height 950px, overflow auto) because it is taller than the viewport. Clicking a platform filters correctly. Each filter's count matched the 'Menampilkan 24 dari N' meta: instagram 965, tiktok 632, twitter 207, website 172, lainnya 16, pinterest 1, premium 1. Only that platform's logo appears in the rows, and the category select is limited to that platform. Rows have a logo, a 2-line clamped name (webkit-line-clamp 2), Otomatis + Min/Maks for panel products and description/stock for manual ones, price / unit, and a Beli button. Group headers work: 'Produk unggulan' for manual products and 'Instagram · Comments [ Custom ]' etc. for panel products. Load more on Instagram twice gave 72 unique rows with no duplicate or repeated group headers. Search ('followers indonesia' -> 29 results) works, the empty state catalog-empty appears and load more hides, and clearing the search resets to 3.995. Order modal: the panel product (2541) preselects itself and shows the 3 same-category options, the comments field is hidden, and qty +/- recalculates the total. The comment product (3763, Custom Comments) shows the textarea, qty becomes read-only and follows the line count (10 comments -> total Rp 141 at 14.100/1000, correct), and the select lists 51 same-category options. The manual product modal lists the 6 manual products. Mobile 390: the sidebar collapses to platform-toggle (logo + 'Semua'). Tapping opens a vertical list (flex column, scrolls inside, aria-expanded true). Choosing TikTok closes it, updates the toggle name and logo to TikTok/#b-tiktok and filters (632). Rows stack: info, then price, then a full-width Beli (334px). scrollWidth is 390 and no element overflows. No JS page errors. No orders were submitted.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Catalog group headers / category select", "issues": [
+        "The panel has mislabelled categories (e.g. platform=instagram with category 'Facebook - Followers [ Fanspage ]' / 'Facebook - Followers [ Group Members ]'; tiktok with 'Instagram - Comments [ Likes ]'; twitter with 'Telegram - Poll Votes'; youtube with 'Facebook - Live Stream S13'). groupLabel() strips any platform word and puts the detected platform in front, so the header reads 'Instagram · Followers [ Fanspage ]' but the category dropdown still says 'Facebook - Followers [ Fanspage ]'. The mismatch is small but confusing. Item 2452 ('Instagram Likes...') also sits under the 'Followers [ Group Members ]' header. This comes from the panel's data; you could use the same cleaned label in the dropdown options as well.",
+        "Mobile: picking a platform from the toggle list closes the list but does not scroll back to the results. The list is about 500px tall, so the user stays at the same spot (minor UX)."
+      ]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Optional: use the groupLabel-style cleaned category names in the #cCat options as well, so the dropdown and the group headers match",
+    "Optional: on mobile, scroll #productGrid into view after a platform is chosen"
+  ],
+  "critical_code_review_comments": [
+    "index.html is 1413 lines with inline CSS and JS; consider splitting it (non-blocking).",
+    "renderFilters swaps #platCurLogo via outerHTML string replace. It works, but it depends on the logoTile output keeping the exact 'class=\"logo-tile\"' text."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100%"},
+  "seed_data_creation": "None. No orders created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Real panel keys are in the DB, so never submit panel orders or click Sinkron. Catalog: 3995 items, 20 platforms, 208 categories. Panel ids used: 2541 (IG channel members, normal) and 3763 (IG Custom Comments, smm_type komen). On mobile, .reveal elements stay at opacity 0 until scrolled into view with a real wheel scroll; scroll_into_view gave blank screenshots."
+}
