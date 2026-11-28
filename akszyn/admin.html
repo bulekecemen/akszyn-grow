@@ -1076,7 +1076,7 @@ tr.fresh{animation:fresh 2.4s ease}
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") promoModal.classList.remove("open"); });
 
   /* ---------- Notifikasi pesanan baru ---------- */
-  var proofSince = "", lastId = null, pollT = null, unread = [], freshIds = [], audioCtx = null, baseTitle = document.title;
+  var seenProofs = {}, proofSince = "", lastId = null, pollT = null, unread = [], freshIds = [], audioCtx = null, baseTitle = document.title;
   var prefs = (function () { try { return JSON.parse(localStorage.getItem("akz_notif") || "{}"); } catch (x) { return {}; } })();
   $("#optSound").checked = prefs.sound !== false; $("#optDesk").checked = !!prefs.desk && "Notification" in window && Notification.permission === "granted";
   function savePrefs() { prefs = {sound:$("#optSound").checked, desk:$("#optDesk").checked}; try { localStorage.setItem("akz_notif", JSON.stringify(prefs)); } catch (x) {} }
@@ -1113,6 +1113,7 @@ tr.fresh{animation:fresh 2.4s ease}
     api("/api/admin/notify?" + (lastId === null ? "init=1" : "after=" + lastId + "&since=" + encodeURIComponent(proofSince))).then(function (d) {
       if (lastId === null) { lastId = d.latest_id; proofSince = d.server_time; return; }
       proofSince = d.server_time;
+      d.proofs = d.proofs.filter(function (p) { var k = p.id + "|" + p.proof_at; if (seenProofs[k]) return false; seenProofs[k] = 1; return true; });
       if (d.proofs.length) {
         d.proofs.slice(0, 3).forEach(function (p) { popCard(p, true); });
         if (!d.new.length) { chime(); loadOrders(); }

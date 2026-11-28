@@ -61,11 +61,11 @@ class TestContent:
         r = admin.post(f"{API}/admin/content", json=body)
         assert r.status_code == 200, r.text
         d = requests.get(f"{API}/content").json()
-        assert d["testimonials"] == [{"name": "TEST_Ani", "role": "", "rating": 4, "text": "Mantap sekali layanannya"}]
+        t0 = d["testimonials"][0]; assert len(d["testimonials"]) == 1 and {k: t0[k] for k in ("name", "role", "rating", "text")} == {"name": "TEST_Ani", "role": "", "rating": 4, "text": "Mantap sekali layanannya"}
         assert d["faqs"][0]["q"] == "TEST_Pertanyaan?"
         # empty lists allowed (hide sections)
         r = admin.post(f"{API}/admin/content", json={"testimonials": [], "faqs": []})
-        assert r.status_code == 200 and r.json() == {"testimonials": [], "faqs": []}
+        assert r.status_code == 200 and r.json()["testimonials"] == [] and r.json()["faqs"] == []
         admin.post(f"{API}/admin/content", json=original_content)
         assert requests.get(f"{API}/content").json() == original_content
 

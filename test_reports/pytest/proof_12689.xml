@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="1.556" timestamp="2026-11-28T08:17:56.960011+00:00" hostname="agent-env-f901cba7-a7a9-4851-81c5-bcf7a99164f2"><testcase classname="tests.test_akszyn_proof.TestProofUpload" name="test_rate_limit" time="1.493" /></testsuite></testsuites>

@@ -437,7 +437,7 @@ def h_admin_notify(c, req):
         "SELECT id,code,buyer_name,product_name,qty,unit,total,created_at FROM orders WHERE id>? ORDER BY id DESC LIMIT 20", (after,)).fetchall()
     since = str(req["query"].get("since", ""))
     proofs = [] if req["query"].get("init") or not since else c.execute(
-        "SELECT id,code,buyer_name,product_name,total,proof_at FROM orders WHERE proof_at>? ORDER BY proof_at DESC LIMIT 20", (since,)).fetchall()
+        "SELECT id,code,buyer_name,product_name,total,proof_at FROM orders WHERE proof_at>=? ORDER BY proof_at DESC LIMIT 20", (since,)).fetchall()
     return {"latest_id": latest, "new": [{k: r[k] for k in r.keys()} for r in rows],
             "proofs": [{k: r[k] for k in r.keys()} for r in proofs], "server_time": now_iso()}
 
@@ -449,6 +449,7 @@ def h_order_proof(c, req):
         raise ApiError(429, "Terlalu banyak percobaan, coba lagi nanti")
     prune(_proof_attempts)
     _proof_attempts[ip] = recent + [time.time()]
+    expire_unpaid(c)
     b = req["json"]
     code = str(b.get("code", "")).strip().upper()
     wa = normalize_wa(str(b.get("whatsapp", "")))

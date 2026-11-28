@@ -21,6 +21,8 @@ Website penjualan layanan digital "Akszyn Store" (followers, likes, views, akun 
 - Upload QRIS resmi (disk data/uploads, tampil di modal pembayaran), Testimoni & FAQ dikelola dari admin, grafik pendapatan per bulan (6/12 bulan) di dashboard
 - Notifikasi pesanan baru (polling 15 dtk, pop-up, lonceng, bunyi Web Audio, notifikasi browser), kode promo (persen/nominal, min belanja, maks potongan, kuota, kedaluwarsa), produk terlaris (30/90/semua)
 - Ulasan pembeli terverifikasi (kode transaksi + WA, pesanan selesai, moderasi admin), galeri bukti (slider), banner promo katalog (flag 'Tampil di banner'), gambar testimoni
+- Bukti transfer wajib (upload di halaman bayar / menu Kirim Bukti, privat untuk admin, tombol WA terkunci sampai bukti terkirim, notifikasi bukti masuk, tombol Tandai Dibayar)
+- Code review fixes: path traversal /assets diblok (allow-list), peringatan password bawaan di dashboard, auto-expire juga dipicu katalog, pruning rate-limit
 - Tested: backend 100%, frontend all flows pass (iteration_1)
 
 ## Backlog

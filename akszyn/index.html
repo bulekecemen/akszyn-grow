@@ -1046,11 +1046,11 @@ textarea.inp{resize:vertical;min-height:70px}
         : qrisSvg(o.code) + '<div><b>Scan QRIS Akszyn Store</b><p class="hint" style="margin:6px 0 0">Gambar QR ini contoh. Pemilik toko menggantinya dengan QRIS statis resmi.</p></div>') + "</div>" : "") +
       '<ol class="steps-pay"><li>Bayar tepat <b style="color:var(--text)">' + rupiah(o.total) + "</b> ke " + esc(pm.name) + (isQris ? " dengan scan kode QR" : " " + esc(pm.account)) + ".</li><li><b style=\"color:var(--text)\">Wajib:</b> unggah foto / screenshot bukti transfer di bawah.</li><li>Konfirmasi ke CS via WhatsApp agar pesanan segera diproses.</li></ol>" +
       (local ? '<p class="note-local">Mode offline: bukti transfer dikirim langsung lewat chat WhatsApp.</p>' : proofBoxHTML("order")) +
-      '<a class="btn btn-primary wa-confirm' + (local ? "" : " locked") + '" id="waConfirm" target="_blank" rel="noopener" href="' + esc(waLink(msg)) + '" aria-disabled="' + (!local) + '" data-testid="order-confirm-wa-btn"><svg class="ico"><use href="#i-wa"/></svg>Konfirmasi via WhatsApp</a>' +
+      '<a class="btn btn-primary wa-confirm' + (local ? "" : " locked") + '" id="waConfirm" target="_blank" rel="noopener" href="' + esc(waLink(msg)) + '" aria-disabled="' + (!local) + '"' + (local ? "" : ' tabindex="-1"') + ' data-testid="order-confirm-wa-btn"><svg class="ico"><use href="#i-wa"/></svg>Konfirmasi via WhatsApp</a>' +
       (local ? "" : '<p class="hint center" id="waHint" style="margin:8px 0 0" data-testid="order-wa-locked-hint">Tombol aktif setelah bukti transfer terkirim.</p>') +
       '<button class="btn btn-ghost" style="width:100%;margin-top:10px" data-close data-testid="order-done-btn">' + (local ? "Selesai" : "Tutup (unggah bukti nanti)") + "</button>";
     if (!local) bindProof($("#mBody"), function () { return {code:o.code, whatsapp:state.lastWa}; }, function () {
-      var w = $("#waConfirm"); w.classList.remove("locked"); w.setAttribute("aria-disabled", "false"); $("#waHint").textContent = "Bukti diterima. Konfirmasi ke CS agar diproses lebih cepat.";
+      var w = $("#waConfirm"); w.classList.remove("locked"); w.setAttribute("aria-disabled", "false"); w.removeAttribute("tabindex"); $("#waHint").textContent = "Bukti diterima. Konfirmasi ke CS agar diproses lebih cepat.";
       $('[data-testid="order-done-btn"]').textContent = "Selesai";
     });
   }
@@ -1070,7 +1070,7 @@ textarea.inp{resize:vertical;min-height:70px}
       var rd = new FileReader(); rd.onload = function () { img = rd.result; $(".js-pprev", root).innerHTML = '<img src="' + rd.result + '" alt="Pratinjau bukti transfer" data-testid="proof-preview">'; send.disabled = false; }; rd.readAsDataURL(f);
     });
     send.addEventListener("click", function () {
-      var ids = getIds(); err.textContent = "";
+      err.textContent = ""; var ids = getIds();
       if (!ids) return;
       if (!img) { err.textContent = "Pilih gambar bukti transfer dulu"; return; }
       send.disabled = true; send.lastChild.textContent = "Mengunggah...";

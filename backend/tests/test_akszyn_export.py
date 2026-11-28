@@ -83,7 +83,7 @@ class TestExportOrders:
         assert f'filename="akszyn-pesanan-{MONTH}.csv"' in r.headers["content-disposition"]
         assert r.headers["content-disposition"].startswith("attachment")
         rows = parse(r)
-        assert rows[0][0] == "No. Transaksi" and len(rows[0]) == 15 and rows[0][11:14] == ["Subtotal (Rp)", "Diskon (Rp)", "Kode Promo"]
+        assert rows[0][0] == "No. Transaksi" and len(rows[0]) == 16 and rows[0][15] == "Bukti Transfer" and rows[0][11:14] == ["Subtotal (Rp)", "Diskon (Rp)", "Kode Promo"]
         codes = [x[0] for x in rows[1:] if x]
         assert CREATED["plain"] in codes and CREATED["inject"] in codes
         data = [x for x in rows[1:] if x and x[0].startswith("AKZ-")]

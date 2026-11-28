@@ -1,0 +1,40 @@
+{
+  "summary": "Tested transfer-proof upload end to end: the catalog order modal (locked WA button, hint, preview, upload, unlock, WA message text, done-button label, non-image and >2MB errors), the standalone Kirim Bukti modal (nav link on mobile, footer link on desktop, wrong WA error, success with proof-wa-btn), the API (POST /api/order/proof, GET /api/admin/proof/<id>, re-upload replaces the old file, status guard, bad image, rate limit 10/10min, notify proofs, CSV 'Bukti Transfer' column), the admin side (proof thumbnail button, no-proof label, confirm dialog on dibayar without proof where cancel reverts, lightbox with Tandai Dibayar, notif-proof-popup within about 5s), auto-expire (an old order with a proof stays menunggu, an old order without one becomes batal after GET /api/products; checked by moving created_at back in SQLite on TEST orders), and the code-review fixes (asset path traversal returns 404 on the public URL and on :3000 for /assets/../app.py, %2e%2e, x/../.., ..%2f, while favicon.svg returns 200; default_password on /api/login and /api/me; warning, jump to the Settings form, change, warning gone, restore admin123, warning back after re-login). Regression: order with HEMAT10 through the UI (discount Rp3.000), review modal, promo banner, and all previous suites. Found and fixed 1 frontend bug in the standalone modal.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/admin/notify (since)", "issue": "Proofs are filtered with proof_at > since. server_time and proof_at have only 1-second precision, so a proof uploaded in the same second as the previous poll's server_time is never shown as a popup. Use >= and dedupe by id+proof_at on the client, or use sub-second timestamps."},
+      {"endpoint": "POST /api/order/proof", "issue": "expire_unpaid() is not called first. An order older than 24h that has not been swept yet can still get a proof and so is never auto-cancelled. Call expire_unpaid(c) at the start of h_order_proof."},
+      {"endpoint": "proof storage", "issue": "Proof files in data/uploads/bukti are never deleted when an order is cancelled or expires (7 files now on disk for batal TEST orders). Consider a cleanup step."},
+      {"endpoint": "POST /api/order (rate limit)", "issue": "Rejected (400) attempts count toward the 10/10min order limit, so old test_akszyn_api.py hits 429 on 3 tests in a full run. This is the design, not a code bug; run that suite in parts or restart the backend between runs."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "index.html bindProof (standalone proof modal)", "issue": "FIXED by testing agent: clicking Kirim with empty code/WA showed no message, because err.textContent='' ran after getIds() had set the validation text. Swapped the order; now shows 'Isi nomor transaksi (AKZ-...) dan nomor WhatsApp'.", "selector": "[data-testid=standalone-proof-error]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Order success modal", "issues": ["The locked WA link uses pointer-events:none, but it is still an <a href> that keyboard users can Tab to and open with Enter. Add tabindex=-1 while locked, or remove href until unlocked."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_akszyn_proof.py", "/app/backend/tests/test_akszyn_export.py", "/app/backend/tests/test_akszyn_content_qris_revenue.py", "/app/test_reports/pytest/"],
+  "action_items": [
+    "Optional: in h_admin_notify use proof_at >= since (dedupe on the client) so proofs uploaded in the same second as a poll are not missed",
+    "Optional: call expire_unpaid(c) in h_order_proof",
+    "Optional: delete the proof file when an order is cancelled or expires",
+    "Optional: make the locked WA link unreachable by keyboard (tabindex=-1, or no href until unlocked)"
+  ],
+  "critical_code_review_comments": [
+    "h_admin_notify proof window is strict '>' with 1-second timestamps, so popups can be missed",
+    "h_order_proof does not run expire_unpaid first; a stale order can escape auto-cancel",
+    "app.py is 1071 lines and index.html/admin.html are about 1170 lines each; consider splitting"
+  ],
+  "updated_files": ["/app/akszyn/index.html (bindProof: clear the error before getIds)", "/app/backend/tests/test_akszyn_proof.py (new)", "/app/backend/tests/test_akszyn_export.py (header now has 16 columns incl. Bukti Transfer)", "/app/backend/tests/test_akszyn_content_qris_revenue.py (testimonials now have an image field; content response has a gallery key)"],
+  "success_rate": {"backend": "100% (new proof suite 6/6; previous suites pass after updating outdated assertions; the 3 failures in test_akszyn_api.py are 429s from the test harness hitting the order rate limit)", "frontend": "100% after 1 fix"},
+  "seed_data_creation": "TEST orders (TEST_Proof, TEST_ExpireWithProof, TEST_ExpireNoProof, TEST_UIProof id72, TEST_Standalone id73, TEST_NoProof id74), all set to batal. HEMAT10 used=0. Admin password is admin123. No reviews. Gallery empty. Content restored.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run each suite with -n 0 right after `sudo supervisorctl restart backend` (proof limit 10/10min; test_akszyn_proof.py needs to be run in parts: -k 'default_password or upload_success or 404_unknown', then 'expire', 'mismatch', 'rate_limit', restarting the backend between them). Test images are in /tmp/imgs (proof.png, big.png 4MB, notimg.txt). Requests/urllib3 normalize '..' in URLs, so use curl --path-as-is for traversal checks. The AKSAN order (id 2) was already batal before this session (updated_at 2026-11-28T06:52, i.e. auto-expired by the new 24h rule because it was created 11-26); this agent did not touch it. Orders 45/46 (buwol/dragin) are real pending orders and were left alone.",
+  "rca of the issue": "Standalone proof validation message never shown: in bindProof the click handler ran `var ids = getIds(); err.textContent = '';`. getIds() writes the validation text into the same .js-perr element and returns null, and the next statement wiped it. Fix: clear err before calling getIds()."
+}
