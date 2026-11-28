@@ -20,7 +20,8 @@ except ImportError:
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
 ORDERS_PATH = BASE_DIR / "orders.json"
-API_URL = "https://pusatpanelsmm.com/api.json.php"
+# Catatan: alamat "api.json.php" pada spesifikasi mengembalikan 404; endpoint aktif adalah "api/json.php".
+API_URL = os.environ.get("SMM_API_URL") or "https://pusatpanelsmm.com/api/json.php"
 TIMEOUT = 30
 FINAL_STATUSES = {"success", "partial", "canceled", "cancelled"}
 PLACEHOLDER = "ISI_DI_SINI"

@@ -958,7 +958,7 @@ def h_admin_export(c, req):
 
 
 # ================= Integrasi pusatpanelsmm.com =================
-SMM_URL = os.environ.get("SMM_API_URL") or "https://pusatpanelsmm.com/api.json.php"
+SMM_URL = os.environ.get("SMM_API_URL") or "https://pusatpanelsmm.com/api/json.php"
 SMM_FINAL = {"success": "selesai", "canceled": "batal", "cancelled": "batal"}
 SMM_QUEUE = queue.Queue()
 
@@ -985,11 +985,11 @@ def smm_call(creds, action, fields=None):
         with urllib.request.urlopen(rq, timeout=30) as resp:
             raw = resp.read()
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise ApiError(502, f"Gagal terhubung ke pusatpanelsmm.com: {getattr(e, 'reason', e)}")
+        raise ApiError(424, f"Gagal terhubung ke pusatpanelsmm.com: {getattr(e, 'reason', e)}")
     try:
         data = json.loads(raw.decode("utf-8"))
     except ValueError:
-        raise ApiError(502, "Respon pusatpanelsmm.com bukan JSON")
+        raise ApiError(424, "Respon pusatpanelsmm.com bukan JSON")
     if not isinstance(data, dict) or data.get("status") is not True:
         d = data.get("data") if isinstance(data, dict) else None
         raise ApiError(400, "Panel: " + ((d.get("msg") if isinstance(d, dict) else None) or "permintaan ditolak"))
@@ -1029,7 +1029,7 @@ def smm_forward(oid):
         res = smm_call(creds, "order", fields)
         panel_id = str((res or {}).get("id") or "")
         if not panel_id:
-            raise ApiError(502, "Panel tidak mengembalikan ID order")
+            raise ApiError(424, "Panel tidak mengembalikan ID order")
     except ApiError as e:
         with _db_lock, db() as c:
             c.execute("UPDATE orders SET smm_status='gagal', smm_error=? WHERE id=?", (e.message[:200], oid))
@@ -1147,7 +1147,7 @@ def h_smm_services(req):
     s = with_creds()
     data = smm_call(s, "services")
     if not isinstance(data, list):
-        raise ApiError(502, "Data layanan panel tidak valid")
+        raise ApiError(424, "Data layanan panel tidak valid")
     kws = str(req["json"].get("keyword") or "").lower().split()
     markup = int(s.get("smm_markup") or 0)
     with _db_lock, db() as c:

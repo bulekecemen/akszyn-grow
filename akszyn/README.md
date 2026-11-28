@@ -133,6 +133,7 @@ bila diset), markup keuntungan (%), interval cek status, dan dua sakelar otomati
   tersedia per pesanan.
 - Endpoint admin: `GET/POST /api/admin/smm/config`, `POST /api/admin/smm/test`,
   `/services` `{keyword}`, `/import`, `/reprice`, `/forward` `{id}`, `/check` `{id}`.
+- Endpoint yang dipakai: `https://pusatpanelsmm.com/api/json.php` (alamat `api.json.php` mengembalikan 404). Bisa diganti lewat variabel `SMM_API_URL`.
 - Harga panel diasumsikan per 1.000 unit — verifikasi ke panel sebelum dipakai.
 - Tes tanpa panel sungguhan: salin `app.py` + `tools/test_smm_mock.py` ke folder kosong lalu
   `python3 test_smm_mock.py` (memakai server tiruan & database terpisah).

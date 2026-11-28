@@ -1025,7 +1025,7 @@ tr.fresh{animation:fresh 2.4s ease}
       (o.smm_remains !== "" ? " · sisa " + esc(o.smm_remains) : "") + '<br><button type="button" class="btn btn-ghost js-smm-check" data-id="' + o.id + '" data-testid="order-smm-check-' + o.id + '">Cek panel</button></span>';
     if (o.smm_status === "mengirim") return '<span class="smm-cell" data-testid="order-smm-' + o.id + '">Mengirim ke panel...</span>';
     var linked = state.products && state.products.some(function (p) { return p.id === o.product_id && p.smm_service_id; });
-    if (!linked || ["dibayar","diproses"].indexOf(o.status) < 0) return o.smm_error ? '<span class="smm-cell bad"><b>Gagal:</b> ' + esc(o.smm_error) + "</span>" : "";
+    if (!linked || ["dibayar","diproses"].indexOf(o.status) < 0) return o.smm_error ? '<span class="smm-cell bad" data-testid="order-smm-' + o.id + '"><b>Gagal:</b> ' + esc(o.smm_error) + "</span>" : "";
     return '<span class="smm-cell' + (o.smm_error ? " bad" : "") + '" data-testid="order-smm-' + o.id + '">' + (o.smm_error ? "<b>Gagal:</b> " + esc(o.smm_error) + "<br>" : "") +
       '<button type="button" class="btn btn-ok js-smm-fwd" data-id="' + o.id + '" data-testid="order-smm-forward-' + o.id + '">' + (o.smm_error ? "Kirim ulang ke panel" : "Kirim ke panel") + "</button></span>";
   }

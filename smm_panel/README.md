@@ -3,6 +3,13 @@
 Tool command-line berbahasa Indonesia untuk cek saldo, melihat layanan, membuat order
 (kuota & komentar Facebook), dan memantau status order lewat API JSON pusatpanelsmm.com.
 
+## Endpoint
+
+Spesifikasi menyebut `https://pusatpanelsmm.com/api/json.php`, namun alamat itu mengembalikan
+**404 File not found**. Endpoint yang aktif (dicek 2026-11) adalah
+`https://pusatpanelsmm.com/api/json.php` — dipakai sebagai default dan bisa diganti lewat variabel
+lingkungan `SMM_API_URL`. Contoh cURL di bawah sudah memakai alamat yang aktif.
+
 ## Instalasi
 
 ```bash
@@ -72,7 +79,7 @@ penggunaan layanan sesuai ketentuan platform terkait.
 
 Cek profil:
 ```bash
-curl -X POST "https://pusatpanelsmm.com/api.json.php" \
+curl -X POST "https://pusatpanelsmm.com/api/json.php" \
   -F "api_key=****************" \
   -F "secret_key=****************" \
   -F "action=profile"
@@ -80,7 +87,7 @@ curl -X POST "https://pusatpanelsmm.com/api.json.php" \
 
 Daftar layanan:
 ```bash
-curl -X POST "https://pusatpanelsmm.com/api.json.php" \
+curl -X POST "https://pusatpanelsmm.com/api/json.php" \
   -F "api_key=****************" \
   -F "secret_key=****************" \
   -F "action=services"
@@ -88,7 +95,7 @@ curl -X POST "https://pusatpanelsmm.com/api.json.php" \
 
 Order layanan kuota:
 ```bash
-curl -X POST "https://pusatpanelsmm.com/api.json.php" \
+curl -X POST "https://pusatpanelsmm.com/api/json.php" \
   -F "api_key=****************" \
   -F "secret_key=****************" \
   -F "action=order" \
@@ -99,7 +106,7 @@ curl -X POST "https://pusatpanelsmm.com/api.json.php" \
 
 Order komentar Facebook (field `komen` multi-baris):
 ```bash
-curl -X POST "https://pusatpanelsmm.com/api.json.php" \
+curl -X POST "https://pusatpanelsmm.com/api/json.php" \
   -F "api_key=****************" \
   -F "secret_key=****************" \
   -F "action=order" \
@@ -112,7 +119,7 @@ Keren, lanjutkan terus 🔥"
 
 Cek status order:
 ```bash
-curl -X POST "https://pusatpanelsmm.com/api.json.php" \
+curl -X POST "https://pusatpanelsmm.com/api/json.php" \
   -F "api_key=****************" \
   -F "secret_key=****************" \
   -F "action=status" \

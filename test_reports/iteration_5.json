@@ -1,0 +1,44 @@
+{
+  "summary": "Tested the pusatpanelsmm.com integration end to end with fake keys (API and UI) and re-ran the regression suites. These parts work: SMM config save/mask/keep and range checks, 401 on every /api/admin/smm/* endpoint without a login, smm fields hidden from public /api/products, product smm fields and product-smm-tag, komen order validation in the API and the order form, smm_queued=true on Dibayar for linked products and false for non-linked ones, and the order row showing 'Gagal' plus 'Kirim ulang ke panel'. There are 2 CRITICAL integration bugs. (1) The default SMM_URL is wrong, so even real keys would fail. (2) Panel errors are returned as HTTP 502, and the Cloudflare ingress replaces any 502 with its own HTML page, so the admin only ever sees 'Terjadi kesalahan'. There is 1 HIGH UI bug: the comments textarea shows for every product.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "SMM_URL (app.py line 961)", "issue": "The default 'https://pusatpanelsmm.com/api.json.php' returns HTTP 404 'File not found.'. The real endpoint is 'https://pusatpanelsmm.com/api/json.php': a POST with fake keys there returns 200 JSON {status:false, data:{msg:'APi Key atau Secret Key Salah'}}. Because of this, every panel call (profile, services, order, status) fails with 'Gagal terhubung ke pusatpanelsmm.com: Not Found', even with valid keys. The mock test passed only because it overrides SMM_API_URL.", "priority": "CRITICAL"},
+      {"endpoint": "POST /api/admin/smm/test, /services, /reprice, /forward, /check", "issue": "Network and upstream errors (ApiError 502 in smm_call and smm_forward) are returned as HTTP 502. The preview ingress (Cloudflare) swaps any 502 for its own HTML 'Bad gateway' page, so the JSON error never arrives. admin.html api() falls back to the generic 'Terjadi kesalahan' in smm-error, smm-search-meta and the toasts. This was confirmed through the public URL; on localhost:8001 the same call returns 502 with the correct JSON. Fix: use a non-gateway status such as 400, 422 or 424 for upstream panel failures.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/order (rate limit)", "issue": "Already present before this change, not related to SMM: test_akszyn_api.py makes more than 10 order attempts, so it always gets 429s from the 10-per-10-min limit, even right after a backend restart. Split the parametrized invalid cases or raise the limit for tests."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "index.html order modal #commentsField", "issue": "The 'Daftar komentar' textarea and its hint show for every product (for example Followers Instagram), not only komen products. JS sets hidden=true correctly, but the CSS '.field{display:grid}' overrides the [hidden] attribute (computed display is grid, offsetHeight 190). Buyers see a confusing comments box on normal orders. Fix: add '[hidden]{display:none!important}' or toggle a class.", "selector": "[data-testid='order-comments-input']", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Settings 'Tes koneksi', Import search, Reprice, 'Kirim ulang ke panel'", "issue": "All of these show only 'Terjadi kesalahan' instead of the panel's message, because of the 502 masking above. The order row itself correctly shows the stored smm_error ('Gagal: Gagal terhubung ke pusatpanelsmm.com: Not Found'). Nothing crashes and buttons re-enable.", "affected_selectors": ["[data-testid='smm-error']", "[data-testid='smm-search-meta']", "#toast"]}
+    ],
+    "design_issues": [
+      {"screen": "admin orders", "issues": ["smmCell (admin.html line 1028): if a linked order has an smm_error but its status is no longer dibayar/diproses, the 'Gagal' span has no data-testid. Minor."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_akszyn_smm.py", "/app/test_reports/pytest/pytest_smm.xml"],
+  "action_items": [
+    "Change the SMM_URL default to https://pusatpanelsmm.com/api/json.php and re-run tools/test_smm_mock.py.",
+    "Stop returning HTTP 502 for panel or network errors (use 400, 422 or 424) so the admin sees the real message through the ingress.",
+    "Fix #commentsField always showing: add a CSS rule '[hidden]{display:none!important}' in index.html.",
+    "Optional: lower the number of order calls in test_akszyn_api.py, or relax the order rate limit for tests."
+  ],
+  "critical_code_review_comments": [
+    "smm_call catches urllib.error.HTTPError as URLError, so a 404 or 500 from the panel shows as 'Gagal terhubung ... Not Found'. Consider showing the HTTP status separately.",
+    "h_smm_config_save keeps the existing key only if the submitted value ends with '...'. There is no way to clear keys from the UI (by design?).",
+    "smm_should_forward runs before the panel call: with auto-forward on and empty keys, Dibayar still returns smm_queued=true and the forward then fails with 'Kunci API belum diisi'. Acceptable, but the toast says 'diteruskan otomatis'.",
+    "The order modal keeps a red err border on the qty input after a failed komen submit, even once comments become valid (validation class only clears on input to qty)."
+  ],
+  "updated_files": ["/app/backend/tests/test_akszyn_smm.py"],
+  "success_rate": {"backend": "86% (18/21 SMM tests; the 3 failures are the URL and 502 bugs); regression: promo suite 15/15, proof subset 3/3, api suite 27/30 (all 3 failures are 429 rate-limit artifacts)", "frontend": "~85% (every SMM UI flow works except the error messages; comments field visibility bug)"},
+  "test_credentials": "admin / admin123 (unchanged at the end)",
+  "seed_data_creation": "Temporary data, all removed by id: products 23 and 24 (TEST_UI), orders 78 and 79, and the pytest-created TEST_SMM products and orders. SMM keys were cleared in the DB and the smm_interval setting reset to 120; markup and toggles are back at their original values (30, on, on). Product 1 stock was restored to 1000000 because deleting order 79 directly did not return its stock. The real orders by AKSAN (2), dragin (45) and buwol (46) were not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run test_akszyn_smm.py with -n 0 right after 'sudo supervisorctl restart backend'. It sets fake keys and cleans up through sqlite in /app/akszyn/data/toko.db. With fake keys the real panel at /api/json.php answers 'APi Key atau Secret Key Salah'. Once SMM_URL is fixed and non-502 codes are used, test_panel_error_is_auth_rejection_not_404 and the 502 JSON-decode failures should pass. To change status in the admin UI, Playwright must accept the 'belum mengunggah bukti' confirm dialog.",
+  "rca of the issue": "(1) The SMM_URL default path has a typo (api.json.php instead of api/json.php), confirmed with curl. (2) ApiError(502) passes through the Kubernetes/Cloudflare ingress, which rewrites 5xx gateway codes into an HTML page. The frontend's r.json() then fails and it falls back to 'Terjadi kesalahan'. (3) A CSS specificity issue: an author 'display:grid' rule beats the user-agent [hidden]{display:none}."
+}

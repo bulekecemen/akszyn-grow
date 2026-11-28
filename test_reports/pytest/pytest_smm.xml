@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="21" time="9.074" timestamp="2026-11-28T08:55:52.337577+00:00" hostname="agent-env-f901cba7-a7a9-4851-81c5-bcf7a99164f2"><testcase classname="tests.test_akszyn_smm.TestSmmAuth" name="test_unauth_401[GET-/admin/smm/config]" time="0.239" /><testcase classname="tests.test_akszyn_smm.TestSmmAuth" name="test_unauth_401[POST-/admin/smm/config]" time="0.174" /><testcase classname="tests.test_akszyn_smm.TestSmmAuth" name="test_unauth_401[POST-/admin/smm/test]" time="0.120" /><testcase classname="tests.test_akszyn_smm.TestSmmAuth" name="test_unauth_401[POST-/admin/smm/services]" time="0.173" /><testcase classname="tests.test_akszyn_smm.TestSmmAuth" name="test_unauth_401[POST-/admin/smm/reprice]" time="0.123" /><testcase classname="tests.test_akszyn_smm.TestSmmAuth" name="test_unauth_401[POST-/admin/smm/forward]" time="0.336" /><testcase classname="tests.test_akszyn_smm.TestSmmAuth" name="test_unauth_401[POST-/admin/smm/check]" time="0.120" /><testcase classname="tests.test_akszyn_smm.TestSmmAuth" name="test_unauth_401[POST-/admin/smm/import]" time="0.207" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_config_save_mask_and_keep" time="0.408" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_config_validation[bad0]" time="0.073" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_config_validation[bad1]" time="0.072" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_config_validation[bad2]" time="0.072" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_config_validation[bad3]" time="0.072" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_config_validation[bad4]" time="0.072" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_panel_calls_fake_keys_return_error" time="0.903"><failure message="requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0)">/root/.venv/lib/python3.11/site-packages/requests/models.py:1116: in json
+    return complexjson.loads(self.text, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/decoder.py:337: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/decoder.py:355: in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+E   json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+During handling of the above exception, another exception occurred:
+tests/test_akszyn_smm.py:100: in test_panel_calls_fake_keys_return_error
+    assert r.json().get("error")
+           ^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/models.py:1120: in json
+    raise RequestsJSONDecodeError(e.msg, e.doc, e.pos)
+E   requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0)</failure></testcase><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_panel_error_is_auth_rejection_not_404" time="0.871"><failure message="requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0)">/root/.venv/lib/python3.11/site-packages/requests/models.py:1116: in json
+    return complexjson.loads(self.text, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/decoder.py:337: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/decoder.py:355: in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+E   json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+During handling of the above exception, another exception occurred:
+tests/test_akszyn_smm.py:105: in test_panel_error_is_auth_rejection_not_404
+    assert "Not Found" not in r.json().get("error", ""), r.json()
+                              ^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/models.py:1120: in json
+    raise RequestsJSONDecodeError(e.msg, e.doc, e.pos)
+E   requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0)</failure></testcase><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_product_smm_fields_and_public_hiding" time="0.310" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_import_validation" time="0.146" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_komen_order_validation" time="0.612" /><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_dibayar_autoforward_fails_with_fake_keys" time="3.208"><failure message="requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0)">/root/.venv/lib/python3.11/site-packages/requests/models.py:1116: in json
+    return complexjson.loads(self.text, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/decoder.py:337: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/json/decoder.py:355: in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+E   json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+During handling of the above exception, another exception occurred:
+tests/test_akszyn_smm.py:162: in test_dibayar_autoforward_fails_with_fake_keys
+    assert r.status_code in (400, 502) and r.json()["error"]
+                                           ^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/models.py:1120: in json
+    raise RequestsJSONDecodeError(e.msg, e.doc, e.pos)
+E   requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0)</failure></testcase><testcase classname="tests.test_akszyn_smm.TestSmmFlow" name="test_non_linked_not_queued" time="0.599" /></testsuite></testsuites>
